@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "anemnez-clock"
 version = "0.1.0"
-source = "git+ssh://git@github.com/anemnez/anemnez-clock.git?rev=92307ea4fe1e#92307ea4fe1ef24b7412033ec2532680fe0d37f7"
+source = "git+ssh://git@github.com/anemnez/anemnez-clock.git?rev=64a65da3f109#64a65da3f1096f55b29f038d5b5bb6ef966d1064"
 dependencies = [
  "libc",
  "tokio",
