@@ -17,8 +17,8 @@
 //!
 //! [`Verdicts`] caches a check per process: keyed by the peer's full audit token (its pid and
 //! pidversion, which changes on every exec), so a reconnecting process is checked once, and a reused
-//! pid or an exec'd process never meets a stale verdict. Only lasting answers are cached (a verified
-//! identity, or a refusal the signature itself gives), never a transient failure.
+//! pid or an exec'd process never meets a stale verdict. It caches by [`IdentityError`]'s variant, decided where
+//! each check refuses, never from the words: a verified identity and an Unmet refusal are kept, an Unread one never.
 //!
 //! A verdict vouches for the process the audit token named when it was read (a live read of whoever
 //! holds the socket's peer pid then, not a record of the connector: [`audit_token_words`]), not for
@@ -61,11 +61,16 @@ pub struct Signature {
 /// Whether a signature that met the requirement belongs to an untamperable caller: the hardened runtime
 /// and none of [`TAMPERING`]. Err says why not.
 pub fn judge(signature: Signature) -> Result<Identity, String> {
+    judged(signature).map_err(|e| e.to_string())
+}
+
+/// [`judge`], typed where it decides: every refusal is the signature's own verdict, so [`IdentityError::Unmet`].
+fn judged(signature: Signature) -> Result<Identity, IdentityError> {
     if signature.flags & HARDENED_RUNTIME == 0 {
-        return Err(format!("{} does not run with the hardened runtime", signature.identifier));
+        return Err(IdentityError::Unmet(format!("{} does not run with the hardened runtime", signature.identifier)));
     }
     if let Some(entitlement) = signature.entitlements.iter().find(|e| TAMPERING.contains(&e.as_str())) {
-        return Err(format!("{} carries {entitlement}", signature.identifier));
+        return Err(IdentityError::Unmet(format!("{} carries {entitlement}", signature.identifier)));
     }
     Ok(Identity { team: signature.team, identifier: signature.identifier })
 }
@@ -74,7 +79,7 @@ pub fn judge(signature: Signature) -> Result<Identity, String> {
 /// BLOCKS, possibly for seconds: never on an async worker (see the module docs).
 #[cfg(target_os = "macos")]
 pub fn of_peer(socket: std::os::fd::BorrowedFd<'_>) -> Result<Identity, String> {
-    judge(signature_of_peer(socket, APPLE_ANCHORED)?)
+    of_peer_judged(socket).map_err(|e| e.to_string())
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -96,12 +101,6 @@ pub enum IdentityError {
 }
 
 impl IdentityError {
-    /// [`of_peer`]'s words, sorted by the one rule [`Verdicts`] already caches by: a refusal the signature itself
-    /// gives is [`IdentityError::Unmet`], anything else [`IdentityError::Unread`].
-    fn of(why: String) -> Self {
-        if lasting(&why) { Self::Unmet(why) } else { Self::Unread(why) }
-    }
-
     /// The words, as [`of_peer`] says them.
     #[must_use]
     pub fn why(&self) -> &str {
@@ -120,14 +119,16 @@ impl std::fmt::Display for IdentityError {
 impl std::error::Error for IdentityError {}
 
 /// [`of_peer`], typed: [`IdentityError::Unread`] when nothing was judged, [`IdentityError::Unmet`] when the
-/// signature was. The one check is [`of_peer`]'s; readers move here, and `of_peer`'s string form retires once they
-/// have. BLOCKS, possibly for seconds: never on an async worker (see the module docs).
+/// signature was, each said where it is decided (D m/50391), never sorted from the words. This is the one check;
+/// `of_peer` is its words, and retires once readers have moved here. BLOCKS, possibly for seconds: never on an async
+/// worker (see the module docs).
 ///
 /// # Errors
 /// Why the peer has no identity, by variant.
 #[cfg(target_os = "macos")]
 pub fn of_peer_judged(socket: std::os::fd::BorrowedFd<'_>) -> Result<Identity, IdentityError> {
-    of_peer(socket).map_err(IdentityError::of)
+    let token = audit_token(socket).map_err(IdentityError::Unread)?;
+    judged(macos::check_judged(&macos::guest_by_audit(&token).map_err(IdentityError::Unread)?, APPLE_ANCHORED)?)
 }
 
 /// [`of_peer`], typed. With no code signatures on this OS, no peer can be ours: a judgment, so Unmet.
@@ -174,37 +175,25 @@ pub fn own_requirement() -> Result<String, String> {
     Err("this OS has no code signatures to read".to_owned())
 }
 
-/// Refusals that come from the signature itself, so they hold for the life of the process and may be
-/// cached. Anything else (a token that cannot be read, a process gone, an OS error) is transient.
-const LASTING: [&str; 5] = [
-    "does not run with the hardened runtime",
-    " carries ",
-    "is not Apple-anchored and strictly valid",
-    "its signature names no identifier",
-    "its signature names no team",
-];
-
-fn lasting(refusal: &str) -> bool {
-    LASTING.iter().any(|p| refusal.contains(p))
-}
-
 /// `errSecCSStaticCodeChanged`: the code on disk no longer matches what is running, a binary swapped under a running
 /// process (a moment of an upgrade), never the signature's verdict.
 const STATIC_CODE_CHANGED: i32 = -67034;
 
-/// Why a code that failed strict validity against its requirement has no identity, by its OSStatus. A swapped binary
-/// is said apart, in words [`LASTING`] doesn't hold, so it is Unread and never cached: caching it would refuse a peer
-/// that is about to be valid (D m/50377). Every other failure is the signature's verdict, Unmet.
-fn invalid(status: i32) -> String {
+/// Why a code that failed strict validity against its requirement has no identity, by its OSStatus, decided here by
+/// the status and never by the words (D m/50391). A swapped binary is Unread and never cached: caching it would
+/// refuse a peer that is about to be valid (D m/50377). Every other failure is the signature's verdict, Unmet.
+fn invalid(status: i32) -> IdentityError {
     if status == STATIC_CODE_CHANGED {
-        format!("its code on disk changed under it, as in an upgrade, so it was not judged (OSStatus {status})")
+        IdentityError::Unread(format!(
+            "its code on disk changed under it, as in an upgrade, so it was not judged (OSStatus {status})"
+        ))
     } else {
-        format!("its code is not Apple-anchored and strictly valid (OSStatus {status})")
+        IdentityError::Unmet(format!("its code is not Apple-anchored and strictly valid (OSStatus {status})"))
     }
 }
 
 /// One cached verdict: when it was checked, and what the check said.
-type Held = std::collections::HashMap<Vec<u8>, (anemnez_clock::Mono, Result<Identity, String>)>;
+type Held = std::collections::HashMap<Vec<u8>, (anemnez_clock::Mono, Result<Identity, IdentityError>)>;
 
 /// Checks per process, keyed by the full audit token (see the module docs). The lock is never held while a check
 /// runs. Its time is the handed-in `clock`'s (house rule 3), never read from the process, so a row drives it.
@@ -233,13 +222,13 @@ impl Verdicts {
         Self { clock, ttl, refused_ttl, cap, held: std::sync::Mutex::default() }
     }
 
-    /// The verdict for `token`: the cached one while it is fresh, else `check`'s, cached when it is
-    /// lasting.
+    /// The verdict for `token`: the cached one while it is fresh, else `check`'s, cached unless it is
+    /// [`IdentityError::Unread`]: a verified identity and a refusal the signature gave are kept, by the variant.
     pub fn get_or_check(
         &self,
         token: &[u8],
-        check: impl FnOnce() -> Result<Identity, String>,
-    ) -> Result<Identity, String> {
+        check: impl FnOnce() -> Result<Identity, IdentityError>,
+    ) -> Result<Identity, IdentityError> {
         let now = self.clock.now_mono();
         if let Some((at, verdict)) = self.lock().get(token)
             && self.fresh(verdict, *at, now)
@@ -247,7 +236,7 @@ impl Verdicts {
             return verdict.clone();
         }
         let verdict = check();
-        if verdict.as_ref().err().is_none_or(|e| lasting(e)) {
+        if !matches!(verdict, Err(IdentityError::Unread(_))) {
             let mut held = self.lock();
             if held.len() >= self.cap {
                 held.retain(|_, (at, verdict)| self.fresh(verdict, *at, now));
@@ -264,7 +253,12 @@ impl Verdicts {
 
     /// Whether a verdict checked at `at` still holds at `now`: a verified one for `ttl`, a refusal for
     /// the shorter `refused_ttl`.
-    fn fresh(&self, verdict: &Result<Identity, String>, at: anemnez_clock::Mono, now: anemnez_clock::Mono) -> bool {
+    fn fresh(
+        &self,
+        verdict: &Result<Identity, IdentityError>,
+        at: anemnez_clock::Mono,
+        now: anemnez_clock::Mono,
+    ) -> bool {
         let ttl = if verdict.is_ok() { self.ttl } else { self.refused_ttl };
         now.saturating_since(at) < ttl
     }
@@ -278,8 +272,7 @@ impl Verdicts {
 /// check runs only on a miss. BLOCKS on a miss, possibly for seconds.
 #[cfg(target_os = "macos")]
 pub fn of_peer_cached(verdicts: &Verdicts, socket: std::os::fd::BorrowedFd<'_>) -> Result<Identity, String> {
-    let token = audit_token(socket)?;
-    verdicts.get_or_check(&token, || judge(macos::check(&macos::guest_by_audit(&token)?, APPLE_ANCHORED)?))
+    of_peer_cached_judged(verdicts, socket).map_err(|e| e.to_string())
 }
 
 /// [`of_peer_cached`], typed as [`of_peer_judged`] is. BLOCKS on a miss, possibly for seconds.
@@ -291,7 +284,10 @@ pub fn of_peer_cached_judged(
     verdicts: &Verdicts,
     socket: std::os::fd::BorrowedFd<'_>,
 ) -> Result<Identity, IdentityError> {
-    of_peer_cached(verdicts, socket).map_err(IdentityError::of)
+    let token = audit_token(socket).map_err(IdentityError::Unread)?;
+    verdicts.get_or_check(&token, || {
+        judged(macos::check_judged(&macos::guest_by_audit(&token).map_err(IdentityError::Unread)?, APPLE_ANCHORED)?)
+    })
 }
 
 /// A local socket's peer's whole audit token (`audit_token_t`'s eight words: auid, euid, egid, ruid,
@@ -625,6 +621,7 @@ impl TrustTable {
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use super::IdentityError;
     use core_foundation::base::{CFRelease, CFType, CFTypeRef, TCFType};
     use core_foundation::data::CFData;
     use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
@@ -842,7 +839,14 @@ mod macos {
     /// Whether `code` meets `requirement`, validated strictly, and what its signature then says. Nothing is
     /// read from the signature before the check passes.
     pub(super) fn check(code: &impl Signed, requirement: &str) -> Result<super::Signature, String> {
-        let status = validity(code, Some(requirement))?;
+        check_judged(code, requirement).map_err(|e| e.to_string())
+    }
+
+    /// [`check`], typed where each refusal is decided: a requirement that doesn't parse or signing information
+    /// that can't be read judged nothing (Unread); a failed validity is by its status ([`super::invalid`]); a
+    /// signature naming no identifier or team is its own verdict (Unmet).
+    pub(super) fn check_judged(code: &impl Signed, requirement: &str) -> Result<super::Signature, IdentityError> {
+        let status = validity(code, Some(requirement)).map_err(IdentityError::Unread)?;
         if status != 0 {
             return Err(super::invalid(status));
         }
@@ -850,14 +854,15 @@ mod macos {
         // SAFETY: a valid code ref (a SecCode is accepted where a SecStaticCode is); `info` is +1 on success.
         let status = unsafe { SecCodeCopySigningInformation(code.static_ref().cast(), INFORMATION, &mut info) };
         if status != 0 || info.is_null() {
-            return Err(format!("its signing information cannot be read (OSStatus {status})"));
+            return Err(IdentityError::Unread(format!("its signing information cannot be read (OSStatus {status})")));
         }
         // SAFETY: a +1 dictionary, owned from here.
         let info: CFDictionary<CFString, CFType> = unsafe { CFDictionary::wrap_under_create_rule(info) };
         let get = |key: &str| info.find(CFString::new(key)).map(|v| v.clone());
         let text = |key: &str| get(key).and_then(|v| v.downcast::<CFString>()).map(|s| s.to_string());
-        let identifier = text("identifier").ok_or("its signature names no identifier")?;
-        let team = text("teamid").ok_or("its signature names no team")?;
+        let unmet = |why: &str| IdentityError::Unmet(why.to_owned());
+        let identifier = text("identifier").ok_or_else(|| unmet("its signature names no identifier"))?;
+        let team = text("teamid").ok_or_else(|| unmet("its signature names no team"))?;
         let flags = get("flags")
             .and_then(|v| v.downcast::<CFNumber>())
             .and_then(|n| n.to_i64())
@@ -983,7 +988,7 @@ mod tests {
         };
         let refused = || {
             checks.set(checks.get() + 1);
-            Err("its signature names no identifier".to_owned())
+            Err(super::IdentityError::Unmet("its signature names no identifier".to_owned()))
         };
         let _ = v.get_or_check(b"a", ok);
         rt.block_on(manual.advance(std::time::Duration::from_secs(599)));
@@ -1023,14 +1028,14 @@ mod tests {
         assert_eq!(runs.get(), 1, "verified: checked once");
         let refused = || {
             runs.set(runs.get() + 1);
-            Err("ai.anemnez.x does not run with the hardened runtime".to_owned())
+            Err(super::IdentityError::Unmet("ai.anemnez.x does not run with the hardened runtime".to_owned()))
         };
         assert!(v.get_or_check(b"tok-b", refused).is_err());
         assert!(v.get_or_check(b"tok-b", refused).is_err());
         assert_eq!(runs.get(), 2, "a lasting refusal: checked once");
         let transient = || {
             runs.set(runs.get() + 1);
-            Err("its running code cannot be found (OSStatus -67068)".to_owned())
+            Err(super::IdentityError::Unread("its running code cannot be found (OSStatus -67068)".to_owned()))
         };
         let _ = v.get_or_check(b"tok-c", transient);
         let _ = v.get_or_check(b"tok-c", transient);
@@ -1043,6 +1048,22 @@ mod tests {
         let _ = v.get_or_check(b"tok-s", swapped);
         let _ = v.get_or_check(b"tok-s", swapped);
         assert_eq!(swaps.get(), 2, "a binary swapped mid-upgrade: never cached (D m/50377)");
+        // D m/50391: the variant decides, never the words. An Unread worded as a signature's refusal is never kept,
+        // and an Unmet in words no list holds is: a phrase-reading classifier gets both wrong.
+        let worded = || {
+            swaps.set(swaps.get() + 1);
+            Err(super::IdentityError::Unread("ai.anemnez.x does not run with the hardened runtime".to_owned()))
+        };
+        let _ = v.get_or_check(b"tok-w", worded);
+        let _ = v.get_or_check(b"tok-w", worded);
+        assert_eq!(swaps.get(), 4, "Unread, whatever its words: never cached");
+        let plain = || {
+            swaps.set(swaps.get() + 1);
+            Err(super::IdentityError::Unmet("refused".to_owned()))
+        };
+        let _ = v.get_or_check(b"tok-p", plain);
+        let _ = v.get_or_check(b"tok-p", plain);
+        assert_eq!(swaps.get(), 5, "Unmet, whatever its words: checked once");
         assert!(v.lock().len() <= 2, "the cap holds: {}", v.lock().len());
         let stale = super::Verdicts::on(
             anemnez_clock::Clock::system(),
@@ -1320,27 +1341,24 @@ mod tests {
         assert!(matches!(of_peer_cached_judged(&verdicts, file.as_fd()), Err(IdentityError::Unread(_))));
     }
 
-    /// Every refusal the signature itself gives is Unmet, and what only says the peer couldn't be read is Unread:
-    /// the one line Verdicts caches by.
+    /// Every refusal the signature itself gives is Unmet, and what only says the peer couldn't be read is Unread,
+    /// each decided where it refuses (D m/50391): a failed validity by its OSStatus, a signature's judgment by
+    /// [`judged`]. The one line Verdicts caches by, and the words stay of_peer's.
     #[test]
     fn each_refusal_is_sorted_by_whether_the_signature_gave_it() {
-        for unmet in [
-            "ai.anemnez.x does not run with the hardened runtime",
-            "ai.anemnez.x carries com.apple.security.get-task-allow",
-            &super::invalid(-67050),
-            &super::invalid(-67062),
-            "its signature names no identifier",
-            "its signature names no team",
-        ] {
-            assert!(matches!(IdentityError::of(unmet.to_owned()), IdentityError::Unmet(_)), "{unmet}");
+        for status in [-67050, -67062] {
+            let refused = super::invalid(status);
+            assert!(matches!(refused, IdentityError::Unmet(_)), "{refused:?}");
+            assert!(refused.why().contains(&format!("OSStatus {status}")), "{refused}");
         }
-        for unread in [
-            "its audit token cannot be read: Socket operation on non-socket (os error 38)",
-            "its running code cannot be found (OSStatus -67068)",
-            "its signing information cannot be read (OSStatus -67061)",
-            &super::invalid(super::STATIC_CODE_CHANGED),
+        let swapped = super::invalid(super::STATIC_CODE_CHANGED);
+        assert!(matches!(swapped, IdentityError::Unread(_)), "{swapped:?}");
+        assert!(swapped.why().contains("changed under it"), "{swapped}");
+        for refusal in [
+            judged(signature("ai.anemnez.x", 0, &[])),
+            judged(signature("ai.anemnez.x", HARDENED_RUNTIME, &["com.apple.security.get-task-allow"])),
         ] {
-            assert!(matches!(IdentityError::of(unread.to_owned()), IdentityError::Unread(_)), "{unread}");
+            assert!(matches!(refusal, Err(IdentityError::Unmet(_))), "{refusal:?}");
         }
     }
 }
