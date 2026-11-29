@@ -224,7 +224,10 @@ impl Verdicts {
 
     /// The verdict for `token`: the cached one while it is fresh, else `check`'s, cached unless it is
     /// [`IdentityError::Unread`]: a verified identity and a refusal the signature gave are kept, by the variant.
-    pub fn get_or_check(
+    /// The crate's own: a caller asks through [`of_peer_cached`] or [`of_peer_cached_judged`], so its closure's type
+    /// is never a public surface (E m/52878).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub(crate) fn get_or_check(
         &self,
         token: &[u8],
         check: impl FnOnce() -> Result<Identity, IdentityError>,
