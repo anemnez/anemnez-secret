@@ -3,12 +3,12 @@
 
 [anemnez-clock-family]
 repo = "anemnez/anemnez-clock"
-rev = "dd75fd1661ba"
+rev = "cc48b6531297"
 why = "the injected clock the custody and signer kernels take (rule 3), the same git copy as anemnez-extension's, so cargo builds one"
 owner = "N"
 
 [anemnez-extension-family]
 repo = "anemnez/anemnez-extension"
-rev = "8b5b8fbfcbf3"
+rev = "8449c9584b7c"
 why = "anemnez-trust, the house's trust table and team id's one home (rule 2), on the same clock as this crate"
 owner = "N"
