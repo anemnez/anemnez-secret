@@ -3,7 +3,7 @@
 
 [anemnez-clock-family]
 repo = "anemnez/anemnez-clock"
-rev = "cc48b6531297"
+rev = "4fffd98e0845"
 why = "the injected clock the custody and signer kernels take (rule 3), the same git copy as anemnez-extension's, so cargo builds one"
 owner = "N"
 
