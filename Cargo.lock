@@ -37,7 +37,7 @@ dependencies = [
 [[package]]
 name = "anemnez-trust"
 version = "0.10.85"
-source = "git+ssh://git@github.com/anemnez/anemnez-extension.git?rev=e9eb635254ee#e9eb635254eecd1e77e2c996f8777ba8a9d74175"
+source = "git+ssh://git@github.com/anemnez/anemnez-extension.git?rev=1a385730fe9a#1a385730fe9a9279e5030bb4cdf414c06769ce6a"
 
 [[package]]
 name = "base64ct"
