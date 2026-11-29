@@ -191,8 +191,8 @@ moved from fabric's step 0 `writers.rs`).
   `identity::of_peer_judged(socket)` and `identity::of_peer_cached_judged(verdicts, socket)` give the same answer typed, so a
   reader decides on the variant (rule 5; H m/50346): `IdentityError::Unread` when nothing was judged (the peer
   couldn't be read: gone, its token or code not found), unclear, so ask again; `IdentityError::Unmet` when its
-  signature was read and judged, not ours. The line is the one `Verdicts` caches by: a refusal the signature
-  itself gives. A binary swapped on disk under its running process (`errSecCSStaticCodeChanged`, -67034) is a
+  signature was read and judged, not ours. Each check says its variant where it refuses (D m/50391), never sorted
+  from its words, and `Verdicts` caches by that variant: a verified identity and Unmet are kept, Unread never. A binary swapped on disk under its running process (`errSecCSStaticCodeChanged`, -67034) is a
   moment of an upgrade, not the signature's verdict, so it is Unread and never cached; every other strict-validity
   failure is Unmet (D m/50377). Readers move to the typed form, then `of_peer`'s string form retires.
 - `TrustTable` holds the rows: `Anemnez {team}`, under which `ai.anemnez.<p>` writes what product `<p>`
