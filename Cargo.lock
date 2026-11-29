@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "anemnez-clock"
 version = "0.1.0"
-source = "git+ssh://git@github.com/anemnez/anemnez-clock.git?rev=64a65da3f109#64a65da3f1096f55b29f038d5b5bb6ef966d1064"
+source = "git+ssh://git@github.com/anemnez/anemnez-clock.git?rev=cc48b6531297#cc48b6531297a0350b9ebefd51479de02bb86c7e"
 dependencies = [
  "libc",
  "tokio",
@@ -36,8 +36,8 @@ dependencies = [
 
 [[package]]
 name = "anemnez-trust"
-version = "0.10.82"
-source = "git+ssh://git@github.com/anemnez/anemnez-extension.git?rev=8b5b8fbfcbf3#8b5b8fbfcbf30df3680055038b152a62a2cff8d9"
+version = "0.10.85"
+source = "git+ssh://git@github.com/anemnez/anemnez-extension.git?rev=8449c9584b7c#8449c9584b7ccc0ca0d73446532b55033dece20b"
 
 [[package]]
 name = "base64ct"
