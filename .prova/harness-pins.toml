@@ -1,8 +1,0 @@
-# Each house git pin this repo's Cargo.toml takes, listed with why and owner, so Horai bumps it when its
-# producer releases (M m/38297). Move the pin and its listing together.
-
-[anemnez-extension-family]
-repo = "anemnez/anemnez-extension"
-rev = "d620d5a879ab"
-why = "anemnez-trust, the house's trust table and team id's one home (rule 2), on the same clock as this crate"
-owner = "N"
