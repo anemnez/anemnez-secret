@@ -3,6 +3,6 @@
 
 [anemnez-extension-family]
 repo = "anemnez/anemnez-extension"
-rev = "871fce937972"
+rev = "cc34dfa18167"
 why = "anemnez-trust, the house's trust table and team id's one home (rule 2), on the same clock as this crate"
 owner = "N"
