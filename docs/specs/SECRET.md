@@ -17,7 +17,11 @@ table, never a constant in a decision.
 **A secret's value never prints.** `Secret` is the only type that holds one. It is not `Clone` and
 not `Serialize`, its `Debug` and `Display` print a fixed placeholder, and its bytes are overwritten
 when it is dropped. The one way to read it is `expose`, lent to a closure at the edge that uses it.
-A value that reaches a log line, an error, a status answer or a test failure says nothing.
+A value that reaches a log line, an error, a status answer or a test failure says nothing. The placeholder is also the
+marker a log or trace layer refuses a field by (Q's ask, ergon:Q/otlp-layers; OTLP.md §6): `tracing::Value` is
+sealed, so a field reaches a layer only as its printed form, and `secret::marks_a_secret(recorded)` says whether that
+form carries a secret, alone or inside another type's `Debug`. A layer refuses the whole field, by that predicate,
+never by a field's name.
 
 ## 2. Custody: a held key is read only by its owning build
 

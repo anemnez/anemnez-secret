@@ -23,8 +23,10 @@ pub mod owner;
 #[cfg(target_os = "macos")]
 pub mod retrust;
 pub mod secret;
+#[cfg(test)]
+mod test_events;
 // signer stands on custody and handoff (G m/15083).
 #[cfg(target_os = "macos")]
 pub mod signer;
 
-pub use secret::Secret;
+pub use secret::{Secret, marks_a_secret};

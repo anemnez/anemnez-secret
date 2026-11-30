@@ -79,7 +79,10 @@ local function spoken_for(claim, cases)
 	end)
 end
 
-spoken_for("a-secret-never-prints", { "secret::tests::a_secret_printed_any_way_says_nothing" })
+spoken_for("a-secret-never-prints", {
+	"secret::tests::a_secret_printed_any_way_says_nothing",
+	"secret::tests::a_layer_finds_a_secret_by_what_its_type_records",
+})
 spoken_for("a-caller-is-known-by-its-code-signature", {
 	"identity::tests::a_process_is_checked_once_and_only_lasting_verdicts_are_kept",
 	"identity::tests::only_a_hardened_untamperable_signature_is_an_identity",
