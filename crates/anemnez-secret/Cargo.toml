@@ -10,8 +10,9 @@ publish.workspace = true
 [dependencies]
 # Time is handed in, never reached for (house rule 3): the verdict cache and retrust's bounds read the host's Clock.
 # From Artichoke by version (E's clock switch, ergon:E/clock-switch-hand-heads), as anemnez-proc takes it, so Horai's
-# switch-aware bump reaches it and every consumer resolves the one registry clock.
-anemnez-clock = { version = "0.1.46", registry = "artichoke" }
+# switch-aware bump reaches it and every consumer resolves the one registry clock; registry-index is the one form for a
+# house crate (C's ruling, E m/56850).
+anemnez-clock = { version = "0.1.46", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
 # The house's team id, its one home (rule 2; D m/32487): a crate with no dependencies, MIT OR Apache-2.0, re-exported as
 # identity::ANEMNEZ_TEAM so callers' path stays. Dual form (E m/25990): a git build resolves it by git while Artichoke
 # may be down, and a publish names the registry.
