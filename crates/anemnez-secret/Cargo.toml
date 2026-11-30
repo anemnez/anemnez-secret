@@ -16,7 +16,7 @@ anemnez-clock = { version = "0.1.46", registry-index = "sparse+http://127.0.0.1:
 # The house's team id, its one home (rule 2; D m/32487): a crate with no dependencies, MIT OR Apache-2.0, re-exported as
 # identity::ANEMNEZ_TEAM so callers' path stays. Dual form (E m/25990): a git build resolves it by git while Artichoke
 # may be down, and a publish names the registry.
-anemnez-trust = { git = "ssh://git@github.com/anemnez/anemnez-extension.git", rev = "3c25bc71657e", version = "0.10", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
+anemnez-trust = { git = "ssh://git@github.com/anemnez/anemnez-extension.git", rev = "871fce937972", version = "0.10", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
 # retrust: a private directory for the socket a successor connects to.
 tempfile = "3"
 sha2 = "0.10"
