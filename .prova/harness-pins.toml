@@ -1,12 +1,6 @@
 # Each house git pin this repo's Cargo.toml takes, listed with why and owner, so Horai bumps it when its
 # producer releases (M m/38297). Move the pin and its listing together.
 
-[anemnez-clock-family]
-repo = "anemnez/anemnez-clock"
-rev = "4fffd98e0845"
-why = "the injected clock the custody and signer kernels take (rule 3), the same git copy as anemnez-extension's, so cargo builds one"
-owner = "N"
-
 [anemnez-extension-family]
 repo = "anemnez/anemnez-extension"
 rev = "3c25bc71657e"
