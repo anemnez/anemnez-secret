@@ -97,6 +97,11 @@ spoken_for("a-caller-is-known-by-its-code-signature", {
 	"identity::tests::a_peers_audit_token_is_the_kernels_32_bytes_naming_that_process",
 	"identity::tests::a_process_knows_its_own_identity_by_the_same_check",
 })
+spoken_for("a-replaced-binary-is-judged-as-the-code-that-runs", {
+	"identity::running::tests::a_binary_replaced_under_a_running_peer_is_admitted_as_the_code_that_runs",
+	"identity::running::tests::a_status_without_kill_on_invalid_is_refused_by_name",
+	"identity::running::tests::a_running_code_failing_the_requirement_or_not_its_own_is_refused",
+})
 spoken_for("a-processs-code-identity-is-read-from-its-audit-token", {
 	"identity::tests::a_signer_is_decided_by_requirement_never_by_a_field_alone",
 	"identity::tests::a_running_apple_binary_reads_as_apple_and_an_exited_pid_is_err",

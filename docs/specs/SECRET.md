@@ -204,8 +204,26 @@ moved from fabric's step 0 `writers.rs`).
   couldn't be read: gone, its token or code not found), unclear, so ask again; `IdentityError::Unmet` when its
   signature was read and judged, not ours. Each check says its variant where it refuses (D m/50391), never sorted
   from its words, and `Verdicts` caches by that variant: a verified identity and Unmet are kept, Unread never. A binary swapped on disk under its running process (`errSecCSStaticCodeChanged`, -67034) is a
-  moment of an upgrade, not the signature's verdict, so it is Unread and never cached; every other strict-validity
-  failure is Unmet (D m/50377). Readers move to the typed form, then `of_peer`'s string form retires.
+  moment of an upgrade, not the signature's verdict, so it is judged as the code that runs (below); every other
+  strict-validity failure is Unmet (D m/50377). Readers move to the typed form, then `of_peer`'s string form retires.
+
+<!-- claim: a-replaced-binary-is-judged-as-the-code-that-runs -->
+- **A replaced binary is judged as the code that runs** (D m/67362, m/67369; M m/67360). On
+  `errSecCSStaticCodeChanged` alone, the peer is judged by what the kernel holds for its audit token, never by the
+  file now at its path:
+  - its status (`csops_audittoken`, `CS_OPS_STATUS`), read by value, holds `CS_VALID` with `CS_HARD` and `CS_KILL`,
+    so a page that ever fails kills it; missing any is Unmet, `peer-not-kill-on-invalid`;
+  - its own signature (`CS_OPS_BLOB`) is attached as a detached signature and checked against the same requirement,
+    `anchor apple generic`, its chain and anchor (`kSecCSBasicValidateOnly`: the file's pages and resources are the
+    replaced file's, so the kernel's `CS_VALID` holds them; not `kSecCSStrictValidate`, which checks the file's
+    format against the signature and so always fails here), and its cdhash must be the kernel's (`CS_OPS_CDHASH`), or
+    Unmet, `running-signature-not-its-own`;
+  - identifier, team, flags and entitlements then come from that signature, and the same judgment decides;
+  - an admission is said once per identifier and cdhash, `admitted-file-replaced`.
+  The file decides nothing: replaced by another identifier, another team or Apple's own, the verdict is the running
+  code's. Where the file makes another status (a bundle binary's Info.plist slot, `errSecCSInfoPlistFailed`) or is
+  removed (its running code isn't found, Unread), the path stays shut and the peer is refused, never admitted as the
+  file. The gate's rows hand the kernel in; one `#[ignore]` row runs it on a Mac, by hand.
 - `TrustTable` holds the rows: `Anemnez {team}`, under which `ai.anemnez.<p>` writes what product `<p>`
   owns (who owns what is the caller's to say), and `Scoped {team, identifier, segment}`, which a person
   adds for one other team's process and exactly one segment. `TrustTable::anemnez(team)` is the default
