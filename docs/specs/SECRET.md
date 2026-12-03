@@ -108,6 +108,13 @@ configured, and one of any other team only through the owner check, which names 
 does the hand-off run over the connection. A product's binary that finds `ANEMNEZ_RETRUST_SOCKET` set
 runs `retrust::serve` and nothing else.
 
+<!-- claim: a-sign-refusal-is-one-of-five-names -->
+**A Sign refusal is one of five names** (LADON §5c; K m/67331). ladond's Sign refuses only by
+`no-jwt-grant`, `not-a-signing-key`, `value-grant-outstanding`, `not-held-here` and `caller-not-a-product`.
+Every other answer, `signing-keys-unreadable` included, is transient: asked again, never a refusal. The names
+live once, as `sign`'s constants with `is_refusal(name)`, so a product classifies a Sign's answer from them and
+never spells one a second time (rule 2). A name added to the list is a new reader first, here, before ladond says it.
+
 <!-- claim: a-signing-key-is-made-on-its-host-and-held-by-its-build -->
 **A product's own signing key is made on the host that uses it and held by the build that made it**
 (`signer`; moved from Artichoke's role keyring by rule 2, N m/15079, G m/15083). A key is identity, so it

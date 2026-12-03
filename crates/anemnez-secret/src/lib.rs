@@ -27,6 +27,7 @@ pub mod secret;
 mod test_events;
 // signer stands on custody and handoff (G m/15083).
 #[cfg(target_os = "macos")]
+pub mod sign;
 pub mod signer;
 
 pub use secret::{Secret, marks_a_secret};

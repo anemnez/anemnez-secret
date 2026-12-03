@@ -79,6 +79,9 @@ local function spoken_for(claim, cases)
 	end)
 end
 
+spoken_for("a-sign-refusal-is-one-of-five-names", {
+	"sign::tests::a_sign_refusal_is_one_of_five_names",
+})
 spoken_for("a-secret-never-prints", {
 	"secret::tests::a_secret_printed_any_way_says_nothing",
 	"secret::tests::a_layer_finds_a_secret_by_what_its_type_records",
