@@ -255,6 +255,19 @@ process that is gone, isn't this user's to name, or isn't valid is Err, and a ca
 It blocks, as `of_peer` does. The identity carries the process it was read from (its `Token`: pid and pidversion,
 from the same audit token), so a caller holds that same process from the read to its act (G m/16009).
 
+<!-- claim: what-runs-is-one-of-the-files-cdhashes -->
+**A code's cdhash is read by slice, and what runs is one of them** (D m/67489, for a launch grant that binds the
+code). `identity::cdhashes_of_path(path)` validates the file or bundle strictly, finds its main executable, and
+reads one cdhash per architecture slice its fat header names (`SecStaticCodeCreateWithPathAndAttributes` with the
+slice's cputype and cpusubtype), each slice validated strictly first, sorted and each once. A universal binary is
+many codes, and the kernel picks the slice: on Apple silicon `/bin/sleep`'s slice-less read answers arm64e.x1, while
+arm64e is what runs. So "the file's cdhash" is a set, each slice's taken from the one signing read (`signing_of`).
+`identity::cdhash_of_pid(pid)` reads the running code's one cdhash from the kernel (`CS_OPS_CDHASH` by its audit
+token, its status in the same window), never from its file (N, D m/67906/7): a file replaced under a running process
+changes nothing, a stale token is refused by the kernel, and a status without `CS_VALID` is refused by name,
+`running-code-not-valid`. A caller that launches a file checks that the running cdhash is in the file's set, and stops
+that exact process when it isn't.
+
 ## 4. The owner is proven, never assumed
 
 <!-- claim: the-owner-is-proven-never-assumed -->

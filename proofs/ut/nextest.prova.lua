@@ -86,6 +86,15 @@ spoken_for("a-secret-never-prints", {
 	"secret::tests::a_secret_printed_any_way_says_nothing",
 	"secret::tests::a_layer_finds_a_secret_by_what_its_type_records",
 })
+spoken_for("what-runs-is-one-of-the-files-cdhashes", {
+	"identity::tests::a_running_codes_cdhash_is_its_files_and_another_binarys_differs",
+	"identity::tests::a_universal_binary_is_one_cdhash_per_slice",
+	"identity::tests::a_bundles_cdhashes_are_its_main_executables",
+	"identity::tests::a_fat_header_names_its_slices_or_is_refused",
+	"identity::tests::a_cdhash_is_twenty_bytes_in_lowercase_hex",
+	"identity::tests::a_running_cdhash_is_the_kernels_only_while_it_is_valid",
+	"identity::tests::a_running_cdhash_survives_its_file_replaced_under_it",
+})
 spoken_for("a-caller-is-known-by-its-code-signature", {
 	"identity::tests::a_process_is_checked_once_and_only_lasting_verdicts_are_kept",
 	"identity::tests::only_a_hardened_untamperable_signature_is_an_identity",
