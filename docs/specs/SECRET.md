@@ -111,7 +111,11 @@ runs `retrust::serve` and nothing else.
 <!-- claim: a-sign-refusal-is-one-of-five-names -->
 **A Sign refusal is one of five names** (LADON §5c; K m/67331). ladond's Sign refuses only by
 `no-jwt-grant`, `not-a-signing-key`, `value-grant-outstanding`, `not-held-here` and `caller-not-a-product`.
-Every other answer, `signing-keys-unreadable` included, is transient: asked again, never a refusal. The names
+Every other answer, `signing-keys-unreadable` included, is transient: asked again, never a refusal. Asked again
+means with backoff (anemnez-clock's `Backoff`) inside the caller's own bound (rule 4), never without end, and an
+answer whose leading name is outside the list is said once by name (D m/67388). So a refusal a newer ladond adds before
+the caller's build reads it, or an unreadable key that lasts, ends at the caller's bound and is seen, never retried
+silently. Honouring this is the calling host's: K's for its signer. The names
 live once, as `sign`'s constants with `is_refusal(name)`, so a product classifies a Sign's answer from them and
 never spells one a second time (rule 2). A name added to the list is a new reader first, here, before ladond says it.
 
