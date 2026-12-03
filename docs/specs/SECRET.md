@@ -211,7 +211,10 @@ moved from fabric's step 0 `writers.rs`).
     replaced file's, so the kernel's `CS_VALID` holds them; not `kSecCSStrictValidate`, which checks the file's
     format against the signature and so always fails here), and its cdhash must be the kernel's (`CS_OPS_CDHASH`), or
     Unmet, `running-signature-not-its-own`;
-  - identifier, team, flags and entitlements then come from that signature, and the same judgment decides;
+  - identifier, team, flags and entitlements then come from that signature, and the same judgment decides. Each
+    entitlement is one its code directory hashes: under `kSecCSBasicValidateOnly` the check still validates every
+    special slot, so a signature with either entitlements blob (XML or DER) altered by one byte is refused,
+    `errSecCSSignatureFailed`, never read as other entitlements (D m/67457, entitlements-from-what-runs);
   - an admission is said once per identifier and cdhash, `admitted-file-replaced`.
   The file decides nothing: replaced by another identifier, another team or Apple's own, the verdict is the running
   code's. Where the file makes another status (a bundle binary's Info.plist slot, `errSecCSInfoPlistFailed`) or is

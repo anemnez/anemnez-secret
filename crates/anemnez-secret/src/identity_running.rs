@@ -194,7 +194,17 @@ mod mac {
 
     pub(super) fn held(token: &[u8], requirement: &str) -> Result<Held, IdentityError> {
         let signature = blob(token, CS_OPS_BLOB).map_err(IdentityError::Unread)?;
+        attached(&path_of(token)?, &signature, requirement)
+    }
 
+    /// The kernel's signature for an audit token, as it hands it: for the rows that alter one.
+    #[cfg(test)]
+    pub(in crate::identity) fn kernel_signature(token: &[u8]) -> Result<Vec<u8>, String> {
+        blob(token, CS_OPS_BLOB)
+    }
+
+    /// Where the running code an audit token names was loaded from.
+    pub(in crate::identity) fn path_of(token: &[u8]) -> Result<std::path::PathBuf, IdentityError> {
         let code = crate::identity::macos::guest_by_audit(token).map_err(IdentityError::Unread)?;
         let mut url: core_foundation::url::CFURLRef = std::ptr::null();
         // SAFETY: a valid running code ref (accepted as a static code); `url` is +1 on success.
@@ -204,9 +214,29 @@ mod mac {
         }
         // SAFETY: a +1 URL, owned from here.
         let url = unsafe { core_foundation::url::CFURL::wrap_under_create_rule(url) };
-        let path = url.to_path().ok_or_else(|| IdentityError::Unread("its path is not a file path".to_owned()))?;
-        let file = crate::identity::macos::static_at(&path).map_err(IdentityError::Unread)?;
-        let data = CFData::from_buffer(&signature);
+        url.to_path().ok_or_else(|| IdentityError::Unread("its path is not a file path".to_owned()))
+    }
+
+    /// `signature` attached as the detached signature of the file at `path` and checked against `requirement`
+    /// ([`SIGNATURE_ONLY`]), then what it says. Every component read from it (entitlements among them) is the one its
+    /// code directory hashes, or the read fails: a row alters one to show it.
+    pub(in crate::identity) fn attached(
+        path: &std::path::Path,
+        signature: &[u8],
+        requirement: &str,
+    ) -> Result<Held, IdentityError> {
+        let (signature, cdhash) = crate::identity::macos::signature_of(&checked(path, signature, requirement)?)?;
+        Ok(Held { signature, cdhash })
+    }
+
+    /// The file at `path` with `signature` attached, once it met `requirement` ([`SIGNATURE_ONLY`]).
+    pub(in crate::identity) fn checked(
+        path: &std::path::Path,
+        signature: &[u8],
+        requirement: &str,
+    ) -> Result<crate::identity::macos::File, IdentityError> {
+        let file = crate::identity::macos::static_at(path).map_err(IdentityError::Unread)?;
+        let data = CFData::from_buffer(signature);
         // SAFETY: a valid static code ref and a CFData the call retains.
         let status = unsafe { SecCodeSetDetachedSignature(file_ref(&file), data.as_concrete_TypeRef(), 0) };
         if status != 0 {
@@ -228,8 +258,7 @@ mod mac {
                 "its running signature is not Apple-anchored and valid (OSStatus {status})"
             )));
         }
-        let (signature, cdhash) = crate::identity::macos::signature_of(&file)?;
-        Ok(Held { signature, cdhash })
+        Ok(file)
     }
 
     fn code_ref(code: &crate::identity::macos::Code) -> SecStaticCodeRef {

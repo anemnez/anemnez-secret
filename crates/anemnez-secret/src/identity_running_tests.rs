@@ -136,3 +136,63 @@ fn a_replaced_binary_on_this_mac_is_admitted_as_what_runs() {
     let removed = &verdicts.last().expect("the removal").2;
     assert!(removed.is_err(), "a removed file is never admitted");
 }
+
+/// The blob of the superblob `signature` whose index names `slot` (its offset and length), if any.
+#[cfg(target_os = "macos")]
+fn slot_in(signature: &[u8], slot: u32) -> Option<std::ops::Range<usize>> {
+    let word = |at: usize| u32::from_be_bytes(signature[at..at + 4].try_into().expect("four bytes")) as usize;
+    (0..word(8)).find_map(|i| {
+        let (kind, at) = (word(12 + 8 * i), word(16 + 8 * i));
+        (kind == slot as usize).then(|| at..at + word(at + 4))
+    })
+}
+
+/// entitlements-from-what-runs (D m/67457): judged() reads a peer's entitlements from its running signature, so an
+/// entitlement must be one its code directory hashes. On this Mac, an Apple binary with entitlements runs, and the
+/// kernel's own signature for it, attached to its file, reads its entitlements; the same signature with one byte of
+/// either entitlements blob (the XML or the DER form) altered is refused, never read as other entitlements.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_altered_entitlement_in_the_running_signature_is_refused() {
+    const XML: u32 = 5;
+    const DER: u32 = 7;
+    let dir = tempfile::tempdir().expect("a temp dir");
+    // `aa extract` reads its archive from stdin, so it runs until its stdin closes: no timer.
+    let mut child = std::process::Command::new("/usr/bin/aa")
+        .args(["extract", "-d"])
+        .arg(dir.path())
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("run aa");
+    let pid = i32::try_from(child.id()).expect("a pid");
+    // Its signature is the kernel's once it has exec'd: asked until the kernel names this program, bounded.
+    let read = (0..2000).find_map(|_| {
+        let words = crate::identity::task_audit_token(pid)?;
+        let token: Vec<u8> = words.iter().flat_map(|w| w.to_ne_bytes()).collect();
+        let path = super::mac::path_of(&token).ok()?;
+        (path == std::path::Path::new("/usr/bin/aa")).then(|| (path, super::mac::kernel_signature(&token)))
+    });
+    drop(child.stdin.take());
+    let _ = child.wait();
+    let (path, signature) = read.expect("aa ran within the bound");
+    let signature = signature.expect("the kernel's signature");
+    let read = |signature: &[u8]| {
+        super::mac::checked(&path, signature, crate::identity::APPLE_ANCHORED)
+            .and_then(|file| crate::identity::macos::signing_of(&file))
+    };
+    let own = read(&signature).expect("its own signature");
+    assert!(!own.entitlements.is_empty(), "aa carries entitlements: {own:?}");
+    let mut altered_any = false;
+    for slot in [XML, DER] {
+        let Some(range) = slot_in(&signature, slot) else { continue };
+        let body = &signature[range.clone()];
+        let at = body.windows(9).position(|w| w == b"com.apple").expect("an entitlement named com.apple");
+        let mut altered = signature.clone();
+        altered[range.start + at] = b'd';
+        let read = read(&altered);
+        eprintln!("slot {slot}: {read:?}");
+        assert!(read.is_err(), "slot {slot}: an altered entitlement was read: {read:?}");
+        altered_any = true;
+    }
+    assert!(altered_any, "aa's signature carries no entitlements blob to alter");
+}

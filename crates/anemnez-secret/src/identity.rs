@@ -882,6 +882,25 @@ mod macos {
 
     /// What `code`'s signature says, and the code directory hash it names: read only after a check passed.
     pub(super) fn signature_of(code: &impl Signed) -> Result<(super::Signature, Vec<u8>), IdentityError> {
+        let read = signing_of(code)?;
+        let unmet = |why: &str| IdentityError::Unmet(why.to_owned());
+        let identifier = read.identifier.ok_or_else(|| unmet("its signature names no identifier"))?;
+        let team = read.team.ok_or_else(|| unmet("its signature names no team"))?;
+        Ok((super::Signature { team, identifier, flags: read.flags, entitlements: read.entitlements }, read.cdhash))
+    }
+
+    /// What a signature says, each field as read: [`signature_of`] then decides which it needs.
+    #[derive(Debug)]
+    pub(super) struct Signing {
+        pub identifier: Option<String>,
+        pub team: Option<String>,
+        pub flags: u32,
+        pub entitlements: Vec<String>,
+        pub cdhash: Vec<u8>,
+    }
+
+    /// `code`'s signing information, as [`Signing`]: read only after a check passed.
+    pub(super) fn signing_of(code: &impl Signed) -> Result<Signing, IdentityError> {
         let mut info: CFDictionaryRef = std::ptr::null();
         // SAFETY: a valid code ref (a SecCode is accepted where a SecStaticCode is); `info` is +1 on success.
         let status = unsafe { SecCodeCopySigningInformation(code.static_ref().cast(), INFORMATION, &mut info) };
@@ -892,9 +911,7 @@ mod macos {
         let info: CFDictionary<CFString, CFType> = unsafe { CFDictionary::wrap_under_create_rule(info) };
         let get = |key: &str| info.find(CFString::new(key)).map(|v| v.clone());
         let text = |key: &str| get(key).and_then(|v| v.downcast::<CFString>()).map(|s| s.to_string());
-        let unmet = |why: &str| IdentityError::Unmet(why.to_owned());
-        let identifier = text("identifier").ok_or_else(|| unmet("its signature names no identifier"))?;
-        let team = text("teamid").ok_or_else(|| unmet("its signature names no team"))?;
+        let (identifier, team) = (text("identifier"), text("teamid"));
         let flags = get("flags")
             .and_then(|v| v.downcast::<CFNumber>())
             .and_then(|n| n.to_i64())
@@ -911,7 +928,7 @@ mod macos {
             })
             .unwrap_or_default();
         let cdhash = get("unique").and_then(|v| v.downcast::<CFData>()).map(|d| d.bytes().to_vec()).unwrap_or_default();
-        Ok((super::Signature { team, identifier, flags, entitlements }, cdhash))
+        Ok(Signing { identifier, team, flags, entitlements, cdhash })
     }
 }
 
