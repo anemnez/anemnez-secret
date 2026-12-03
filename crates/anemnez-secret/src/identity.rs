@@ -128,7 +128,24 @@ impl std::error::Error for IdentityError {}
 #[cfg(target_os = "macos")]
 pub fn of_peer_judged(socket: std::os::fd::BorrowedFd<'_>) -> Result<Identity, IdentityError> {
     let token = audit_token(socket).map_err(IdentityError::Unread)?;
-    judged(macos::check_judged(&macos::guest_by_audit(&token).map_err(IdentityError::Unread)?, APPLE_ANCHORED)?)
+    judged_peer(&token, &running::Mac)
+}
+
+/// The one judgment of a peer by its audit token: strictly valid against [`APPLE_ANCHORED`] and judged; or, on
+/// [`STATIC_CODE_CHANGED`] alone (a file replaced under it), judged as the code that runs by `kernel` (D m/67362).
+#[cfg(target_os = "macos")]
+fn judged_peer(token: &[u8], kernel: &impl running::Kernel) -> Result<Identity, IdentityError> {
+    let code = macos::guest_by_audit(token).map_err(IdentityError::Unread)?;
+    match macos::status_against(&code, APPLE_ANCHORED)? {
+        0 => judged(macos::signature_of(&code)?.0),
+        STATIC_CODE_CHANGED => {
+            let (signature, cdhash) = running::admit(kernel, token, APPLE_ANCHORED)?;
+            let identity = judged(signature)?;
+            running::say_admitted(&identity, &cdhash);
+            Ok(identity)
+        }
+        status => Err(invalid(status)),
+    }
 }
 
 /// [`of_peer`], typed. With no code signatures on this OS, no peer can be ours: a judgment, so Unmet.
@@ -288,9 +305,7 @@ pub fn of_peer_cached_judged(
     socket: std::os::fd::BorrowedFd<'_>,
 ) -> Result<Identity, IdentityError> {
     let token = audit_token(socket).map_err(IdentityError::Unread)?;
-    verdicts.get_or_check(&token, || {
-        judged(macos::check_judged(&macos::guest_by_audit(&token).map_err(IdentityError::Unread)?, APPLE_ANCHORED)?)
-    })
+    verdicts.get_or_check(&token, || judged_peer(&token, &running::Mac))
 }
 
 /// A local socket's peer's whole audit token (`audit_token_t`'s eight words: auid, euid, egid, ruid,
@@ -622,6 +637,9 @@ impl TrustTable {
     }
 }
 
+#[path = "identity_running.rs"]
+mod running;
+
 #[cfg(target_os = "macos")]
 mod macos {
     use super::IdentityError;
@@ -853,6 +871,17 @@ mod macos {
         if status != 0 {
             return Err(super::invalid(status));
         }
+        signature_of(code).map(|(signature, _)| signature)
+    }
+
+    /// The validity status of `code` against `requirement` (strict, no flag loosened), so a caller can open a path on
+    /// one status by value ([`super::STATIC_CODE_CHANGED`]) before any words are made.
+    pub(super) fn status_against(code: &impl Signed, requirement: &str) -> Result<i32, IdentityError> {
+        validity(code, Some(requirement)).map_err(IdentityError::Unread)
+    }
+
+    /// What `code`'s signature says, and the code directory hash it names: read only after a check passed.
+    pub(super) fn signature_of(code: &impl Signed) -> Result<(super::Signature, Vec<u8>), IdentityError> {
         let mut info: CFDictionaryRef = std::ptr::null();
         // SAFETY: a valid code ref (a SecCode is accepted where a SecStaticCode is); `info` is +1 on success.
         let status = unsafe { SecCodeCopySigningInformation(code.static_ref().cast(), INFORMATION, &mut info) };
@@ -881,7 +910,8 @@ mod macos {
                     .collect()
             })
             .unwrap_or_default();
-        Ok(super::Signature { team, identifier, flags, entitlements })
+        let cdhash = get("unique").and_then(|v| v.downcast::<CFData>()).map(|d| d.bytes().to_vec()).unwrap_or_default();
+        Ok((super::Signature { team, identifier, flags, entitlements }, cdhash))
     }
 }
 
