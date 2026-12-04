@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "anemnez-secret"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anemnez-clock",
  "anemnez-trust",
@@ -37,9 +37,9 @@ dependencies = [
 
 [[package]]
 name = "anemnez-trust"
-version = "0.10.158+82de7cc36cb7"
+version = "0.12.2+227b93a08223"
 source = "sparse+http://127.0.0.1:7787/crates/index/"
-checksum = "280272a7ec197ba682fc7a12c9a5e1b205a1a58f6a18bf56dcced194778670d2"
+checksum = "4f4fc83ae58c968611174d8ab556aa6ab6652f5bf8ea564cc698375d1266a7ac"
 
 [[package]]
 name = "base64ct"
