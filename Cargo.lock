@@ -37,9 +37,9 @@ dependencies = [
 
 [[package]]
 name = "anemnez-trust"
-version = "0.12.0+be19d9950b7a"
+version = "0.12.3+1ae0ee942625"
 source = "sparse+http://127.0.0.1:7787/crates/index/"
-checksum = "08085316534f4ca2a191289a66b6490a1284d1d7ca088fb291b9c53cf3a02aa9"
+checksum = "77793d6d4b635d095d9ec69a4f9d941e60ffe2ef6d5d1b5ee9c9adecda319e39"
 
 [[package]]
 name = "base64ct"
