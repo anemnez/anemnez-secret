@@ -17,6 +17,14 @@
       "value": 0.0,
       "direction": "lower_is_better"
     },
+    "rust.locks": {
+      "value": 3.0,
+      "direction": "lower_is_better"
+    },
+    "rust.locks.anemnez-secret": {
+      "value": 3.0,
+      "direction": "lower_is_better"
+    },
     "rust.loopback.tests": {
       "value": 0.0,
       "direction": "lower_is_better"
