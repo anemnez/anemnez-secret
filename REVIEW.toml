@@ -2,9 +2,12 @@
 # the train's base. `reviewers`: any one suffices, and the steward is implied; `required`: every one must
 # approve as well. A steward never approves their own train (H m/10467), so the steward's own work needs a
 # second pair of eyes: D, who rules on the swarm's kernels and fences, or E, who reads every review.
+# G, N's review pair since the User's restructure (P m/76672), and I by affinity: Iris and Prosopon take this
+# crate's custody and identity reads. Neither D nor E holds a seat (D m/77445, m/77530; I m/77534): a ruling before
+# work needs none.
 schema = 1
 steward = "N"
 
 [[paths]]
 glob = "**"
-reviewers = ["D", "E"]
+reviewers = ["G", "I"]
