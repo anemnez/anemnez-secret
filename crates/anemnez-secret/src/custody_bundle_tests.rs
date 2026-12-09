@@ -11,7 +11,8 @@
 //! (D m/38511 point 1).
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 use super::{CustodyError, Item, Keychain};
 use crate::Secret;
@@ -20,6 +21,39 @@ const VALUE: &str = "ed25519-seed-bundle-probe-value-0123456789";
 const PASSWORD: &str = "proof-only";
 const MAKER: &str = "identifier \"ai.anemnez.exampled\" and anchor apple generic";
 const PROBE: &str = "custody::bundle::probe";
+/// The bound on each process this row starts (rule 4): codesign, and the probe's one keychain call. Each answers in a
+/// second or two; one that waits on something only a person answers (a keychain or TCC prompt on a host where nobody
+/// sits, a lent gate worker) never would, so it is killed at this bound and said, never left to nextest's kill (E
+/// m/80659).
+const EACH_WITHIN: Duration = Duration::from_secs(30);
+
+/// Run `command` to its end within [`EACH_WITHIN`], or kill it and panic naming `what` and why: a red in seconds that
+/// says so, never a hang. The child is killed by the pid it was started under, unreaped until its waiter's `wait`
+/// returns, so that pid is still this child's (rule 16).
+fn bounded(command: Command, what: &str) -> Output {
+    bounded_within(command, what, EACH_WITHIN)
+}
+
+/// [`bounded`] within `within`.
+fn bounded_within(mut command: Command, what: &str, within: Duration) -> Output {
+    let child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let pid = child.id();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    match rx.recv_timeout(within) {
+        Ok(output) => output.unwrap(),
+        Err(_) => {
+            // SAFETY: kill(2) on our own unreaped child's pid; no memory is touched.
+            unsafe { libc::kill(libc::pid_t::try_from(pid).unwrap(), libc::SIGKILL) };
+            panic!(
+                "unanswered: {what} waited past {within:?} and was killed; a keychain or TCC prompt may be \
+                 waiting on this host for a person to answer"
+            );
+        }
+    }
+}
 
 fn team(identifier: &str) -> String {
     format!(
@@ -82,29 +116,34 @@ fn bundle(dir: &Path, name: &str, unseal: bool) -> PathBuf {
 "#,
     )
     .unwrap();
-    let signed = Command::new("/usr/bin/codesign")
-        .args(["--sign", "-", "--force", "--identifier", "ai.anemnez.example-probe"])
-        .arg(&app)
-        .output()
-        .unwrap();
+    let mut sign = Command::new("/usr/bin/codesign");
+    sign.args(["--sign", "-", "--force", "--identifier", "ai.anemnez.example-probe"]).arg(&app);
+    let signed = bounded(sign, &format!("codesign of {name}"));
     assert!(signed.status.success(), "codesign: {}", String::from_utf8_lossy(&signed.stderr));
     if unseal {
         std::fs::remove_file(contents.join("Resources/sealed.txt")).unwrap();
     }
-    let verified = Command::new("/usr/bin/codesign").arg("--verify").arg(&app).status().unwrap();
-    assert_eq!(verified.success(), !unseal, "{name}: the seal is as posed");
+    let mut verify = Command::new("/usr/bin/codesign");
+    verify.arg("--verify").arg(&app);
+    let verified = bounded(verify, &format!("codesign --verify of {name}"));
+    assert_eq!(
+        verified.status.success(),
+        !unseal,
+        "{name}: the seal is as posed: {}",
+        String::from_utf8_lossy(&verified.stderr)
+    );
     app
 }
 
 /// Runs `app`'s main executable, a fresh process, on the probe.
 fn run(app: &Path, keychain: &Path, action: &str, account: &str) -> String {
-    let out = Command::new(app.join("Contents/MacOS/probe"))
+    let mut probe = Command::new(app.join("Contents/MacOS/probe"));
+    probe
         .args(["--exact", PROBE, "--ignored", "--nocapture", "--test-threads", "1"])
         .env("PROBE_KEYCHAIN", keychain)
         .env("PROBE_ACTION", action)
-        .env("PROBE_ACCOUNT", account)
-        .output()
-        .unwrap();
+        .env("PROBE_ACCOUNT", account);
+    let out = bounded(probe, &format!("the probe's {action} of {account} as {}", app.display()));
     let text = String::from_utf8_lossy(&out.stdout);
     text.lines()
         .find_map(|l| l.split_once("PROBE-SAID ").map(|(_, said)| said))
@@ -120,11 +159,9 @@ fn an_unsealed_bundle_reads_its_own_entry_fresh_and_a_named_entry_never_sees_the
     let sealed = bundle(dir.path(), "Sealed", false);
     let other = bundle(dir.path(), "Other", false);
     // `other` is the same code under another identifier.
-    let resigned = Command::new("/usr/bin/codesign")
-        .args(["--sign", "-", "--force", "--identifier", "ai.anemnez.example-other"])
-        .arg(&other)
-        .output()
-        .unwrap();
+    let mut resign = Command::new("/usr/bin/codesign");
+    resign.args(["--sign", "-", "--force", "--identifier", "ai.anemnez.example-other"]).arg(&other);
+    let resigned = bounded(resign, "codesign of Other as another identifier");
     assert!(resigned.status.success(), "codesign: {}", String::from_utf8_lossy(&resigned.stderr));
 
     // An entry naming the bundle by identifier alone (the team's requirement's shape without its anchor, which an
@@ -150,4 +187,14 @@ fn an_unsealed_bundle_reads_its_own_entry_fresh_and_a_named_entry_never_sees_the
     let team_printed = crate::access::requirement(&team("ai.anemnez.exampled")).unwrap();
     assert!(trusts.contains(&team_printed), "the team's requirement, as printed: {trusts:?}");
     assert_eq!(trusts.len(), 2, "and its own entry beside it, nothing else: {trusts:?}");
+}
+
+/// E m/80659: a process that never answers is killed at its bound and said by name, never left to hang the row for
+/// nextest's 300 s. Red with `run` and `bundle` spawning unbounded, as they did.
+#[test]
+#[should_panic(expected = "unanswered: a process that never ends waited past 100ms and was killed")]
+fn a_process_that_never_answers_is_killed_at_its_bound_and_said() {
+    let mut never = Command::new("/bin/sleep");
+    never.arg("3600");
+    bounded_within(never, "a process that never ends", Duration::from_millis(100));
 }
