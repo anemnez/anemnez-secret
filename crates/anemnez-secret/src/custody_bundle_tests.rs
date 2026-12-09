@@ -28,28 +28,41 @@ const PROBE: &str = "custody::bundle::probe";
 const EACH_WITHIN: Duration = Duration::from_secs(30);
 
 /// Run `command` to its end within [`EACH_WITHIN`], or kill it and panic naming `what` and why: a red in seconds that
-/// says so, never a hang. The child is killed by the pid it was started under, unreaped until its waiter's `wait`
-/// returns, so that pid is still this child's (rule 16).
+/// says so, never a hang.
 fn bounded(command: Command, what: &str) -> Output {
     bounded_within(command, what, EACH_WITHIN)
 }
 
-/// [`bounded`] within `within`.
+/// [`bounded`] within `within`. The output pipes are read on threads of their own and the `Child` stays here, so on
+/// the bound it is killed through std's `Child::kill`, which knows whether it was reaped: never a raw pid that a reap
+/// could have freed for reuse (rule 16; N's nit on 422dab8edf1f, m/80669).
 fn bounded_within(mut command: Command, what: &str, within: Duration) -> Output {
-    let child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-    let pid = child.id();
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(child.wait_with_output());
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut stderr, &mut bytes);
+        bytes
     });
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = std::io::Read::read_to_end(&mut stdout, &mut bytes);
+        let _ = tx.send(bytes);
+    });
+    // Its stdout closes when it ends: that is the event the bound waits on.
     match rx.recv_timeout(within) {
-        Ok(output) => output.unwrap(),
+        Ok(stdout) => {
+            let status = child.wait().unwrap();
+            Output { status, stdout, stderr: err.join().unwrap() }
+        }
         Err(_) => {
-            // SAFETY: kill(2) on our own unreaped child's pid; no memory is touched.
-            unsafe { libc::kill(libc::pid_t::try_from(pid).unwrap(), libc::SIGKILL) };
+            let _ = child.kill();
+            let _ = child.wait();
             panic!(
-                "unanswered: {what} waited past {within:?} and was killed; a keychain or TCC prompt may be \
-                 waiting on this host for a person to answer"
+                "unanswered: {what} waited past {within:?} and was killed; a keychain or TCC prompt may be waiting on \
+                 this host for a person to answer"
             );
         }
     }
