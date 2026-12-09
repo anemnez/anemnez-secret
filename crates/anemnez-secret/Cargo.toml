@@ -16,7 +16,7 @@ anemnez-clock = { version = "0.1.49", registry-index = "sparse+http://127.0.0.1:
 # The house's team id, its one home (rule 2; D m/32487): a crate with no dependencies, MIT OR Apache-2.0, re-exported as
 # identity::ANEMNEZ_TEAM so callers' path stays. From Artichoke by version in the registry-index form, as the clock is
 # (E m/59014): Horai's bump reaches it, so it never lags a family move by git rev again.
-anemnez-trust = { version = "0.12.24", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
+anemnez-trust = { version = "0.12.29", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
 # retrust: a private directory for the socket a successor connects to.
 tempfile = "3"
 sha2 = "0.10"
