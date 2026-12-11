@@ -20,15 +20,5 @@ standards.check {
 			owner = "G",
 			ends = "2027-11-10",
 		},
-		-- The clock bans point at anemnez-clock's injected Clock, which is a private crate, and this one
-		-- may depend on no private crate (CLAUDE.md). Two direct reads remain: retrust.rs's bounded poll
-		-- and identity.rs's elapsed check. They move onto a clock this crate can take (anemnez-clock's
-		-- pure face made public, or a caller-passed deadline) rather than onto a private copy.
-		["cargo/clock-bans"] = {
-			why = "anemnez-clock is private and this public crate takes no private dependency; retrust.rs and "
-				.. "identity.rs still read Instant directly until a public clock face or a caller-passed deadline",
-			owner = "I",
-			ends = "2026-12-10",
-		},
 	},
 }
