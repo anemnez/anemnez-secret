@@ -5,7 +5,8 @@
 //! - [`custody`]: keychain items written by the owning binary, read back by it (macOS).
 //! - [`handoff`] and [`retrust`]: a held key carried to a successor build, checked by its audit token
 //!   and never left unheld (macOS).
-//! - [`signer`]: a product's own Ed25519 signing key on this host, made there, held by its build (macOS).
+//! - [`signer`]: a product's own signing key on this host (Ed25519, or P-256 for a node's mTLS key), made there, held by
+//!   its build (macOS).
 //! - [`owner`]: the owner check, Touch ID or the login password, behind a trait (macOS).
 //! - [`identity`]: a caller's code identity from its audit token, and the trust table that says what it
 //!   may do (the one place a code signature is judged).

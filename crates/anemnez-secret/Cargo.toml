@@ -24,8 +24,9 @@ sha2 = "0.10"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# signer: a host's own Ed25519 key, made from the OS's entropy.
+# signer: a host's own Ed25519 key, or a P-256 one (a node's mTLS key), made from the OS's entropy.
 ed25519-dalek = { version = "2.2", features = ["rand_core"] }
+p256 = { version = "0.13", features = ["ecdsa"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 # signer: the key's plain copies (hex, the decoded bytes) are wiped on drop, as Secret and dalek's key are.
 zeroize = "1"
