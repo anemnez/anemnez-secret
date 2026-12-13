@@ -156,6 +156,15 @@ spoken_for("a-key-held-before-custody-is-adopted-never-reminted", {
 	"signer::tests::a_link_in_a_key_files_place_is_refused_and_never_written_through",
 })
 
+spoken_for("a-key-says-its-kind", {
+	"signer::kind_tests::a_p256_key_is_made_once_then_held_and_signs_as_its_public_half_says",
+	"signer::kind_tests::a_kind_is_written_at_make_and_ed25519_stays_as_before",
+	"signer::kind_tests::an_item_with_no_kind_reads_as_ed25519",
+	"signer::kind_tests::a_key_of_another_kind_is_refused_and_never_replaced",
+	"signer::kind_tests::an_unknown_kind_is_refused_by_name",
+	"signer::kind_tests::another_builds_p256_item_is_refused_naming_it",
+})
+
 spoken_for("a-signing-key-is-made-on-its-host-and-held-by-its-build", {
 	"signer::tests::a_key_is_made_only_when_nothing_is_held_and_no_hand_off_is_pending",
 	"signer::tests::a_key_is_made_once_then_adopted_never_remade",

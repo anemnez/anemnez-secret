@@ -34,6 +34,108 @@ impl SigningKey {
     pub fn sign(&self, message: &[u8]) -> ed25519_dalek::Signature {
         self.0.sign(message)
     }
+
+    /// Its public half's bytes, as every kind hands them out ([`P256Key::public_bytes`]): the 32-byte key.
+    pub fn public_bytes(&self) -> Vec<u8> {
+        self.verifying_key().to_bytes().to_vec()
+    }
+}
+
+/// A P-256 key held in custody (ergon:J/node-key-custody; fabric NODE_KEY.md §2): a node's mTLS key and its
+/// attestations share it, so it is ECDSA P-256, not Ed25519 (D m/24351). Like [`SigningKey`] it never prints and nothing
+/// exports its bytes. There is no import from a file: a key that sat in a readable file is never taken into custody
+/// (D m/24349), so only [`adopt_p256`] makes one.
+pub struct P256Key(p256::ecdsa::SigningKey);
+
+impl P256Key {
+    /// Its public half: the 65-byte uncompressed SEC1 point, as TLS and X.509 carry it.
+    pub fn public_bytes(&self) -> Vec<u8> {
+        self.0.verifying_key().to_encoded_point(false).as_bytes().to_vec()
+    }
+
+    /// Its ECDSA P-256 SHA-256 signature over the whole of `message` (hashed here, never a digest handed in), ASN.1
+    /// DER-encoded, as TLS and X.509 carry it.
+    pub fn sign_der(&self, message: &[u8]) -> Vec<u8> {
+        let signature: p256::ecdsa::Signature = p256::ecdsa::signature::Signer::sign(&self.0, message);
+        signature.to_der().as_bytes().to_vec()
+    }
+}
+
+impl fmt::Debug for P256Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "P256Key(public {})", hex(&self.public_bytes()))
+    }
+}
+
+/// Which kind of key an item holds (N m/89212, must kind-absent-is-ed25519). A P-256 key's value is written as
+/// `p256:<hex>`; an Ed25519 key's is bare hex, as every item made before kinds was, so 0.1 readers still read it. A value
+/// with no kind reads as Ed25519: the schema 1 rule (rule 8). A kind word this crate doesn't know is refused by name
+/// ([`SignerError::UnknownKind`]), and a held kind other than the one asked for is refused
+/// ([`SignerError::WrongKind`]), never read as the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Kind {
+    Ed25519,
+    P256,
+}
+
+impl fmt::Display for Kind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Ed25519 => "ed25519",
+            Self::P256 => "p256",
+        })
+    }
+}
+
+/// A key's material as an item holds it: its kind, its 32-byte secret scalar, made fresh or read back.
+trait Material: Sized {
+    const KIND: Kind;
+    fn generate() -> Self;
+    fn from_scalar(bytes: &[u8; 32]) -> Option<Self>;
+    fn scalar(&self) -> zeroize::Zeroizing<[u8; 32]>;
+    fn public_bytes(&self) -> Vec<u8>;
+}
+
+impl Material for SigningKey {
+    const KIND: Kind = Kind::Ed25519;
+    fn generate() -> Self {
+        Self(ed25519_dalek::SigningKey::generate(&mut rand_core::OsRng))
+    }
+    fn from_scalar(bytes: &[u8; 32]) -> Option<Self> {
+        Some(Self(ed25519_dalek::SigningKey::from_bytes(bytes)))
+    }
+    fn scalar(&self) -> zeroize::Zeroizing<[u8; 32]> {
+        zeroize::Zeroizing::new(self.0.to_bytes())
+    }
+    fn public_bytes(&self) -> Vec<u8> {
+        SigningKey::public_bytes(self)
+    }
+}
+
+impl Material for P256Key {
+    const KIND: Kind = Kind::P256;
+    fn generate() -> Self {
+        Self(p256::ecdsa::SigningKey::random(&mut rand_core::OsRng))
+    }
+    fn from_scalar(bytes: &[u8; 32]) -> Option<Self> {
+        p256::ecdsa::SigningKey::from_bytes(bytes.into()).ok().map(Self)
+    }
+    fn scalar(&self) -> zeroize::Zeroizing<[u8; 32]> {
+        zeroize::Zeroizing::new(self.0.to_bytes().into())
+    }
+    fn public_bytes(&self) -> Vec<u8> {
+        P256Key::public_bytes(self)
+    }
+}
+
+/// An item's value for `key`: bare hex for Ed25519 (as before kinds), `<kind>:<hex>` for every other kind.
+fn encode<K: Material>(key: &K) -> zeroize::Zeroizing<String> {
+    let scalar = hex(key.scalar().as_ref());
+    zeroize::Zeroizing::new(match K::KIND {
+        Kind::Ed25519 => scalar,
+        kind => format!("{kind}:{scalar}"),
+    })
 }
 
 impl fmt::Debug for SigningKey {
@@ -73,6 +175,10 @@ pub enum SignerError {
     AnotherBuilds { item: Item, maker: Option<String>, this_build: String },
     /// The item holds something that isn't a 32-byte key.
     NotAKey(Item),
+    /// The item holds a key of another kind than the one asked for: never read as the asked kind (N m/89212).
+    WrongKind { item: Item, held: Kind, asked: Kind },
+    /// The item's value names a kind this build doesn't know: refused by name, never read as Ed25519.
+    UnknownKind { item: Item, word: String },
     /// The keychain failed in its own words.
     Store(String),
     /// The item holds another key than the one a product held before custody: two keys for one role, refused, never
@@ -102,6 +208,13 @@ impl fmt::Display for SignerError {
                 noted(maker)
             ),
             Self::NotAKey(item) => write!(f, "{item} doesn't hold a 32-byte key"),
+            Self::WrongKind { item, held, asked } => {
+                write!(f, "key-kind-mismatch: {item} holds a {held} key, and {asked} was asked for")
+            }
+            Self::UnknownKind { item, word } => write!(
+                f,
+                "key-kind-unknown: {item} holds a key of kind {word:?}, which this build doesn't know; a newer build made it"
+            ),
             Self::Store(why) => write!(f, "{why}"),
             Self::Forked(item) => write!(f, "role-key-forked: {item} holds another key than the one this product held"),
             Self::NotPrivate { file, why } => {
@@ -159,9 +272,28 @@ pub fn step(read: Read) -> Step {
 /// build's item fails the keychain's access list on `get`, so deciding from `get` would read it as
 /// Unavailable, "try later", when what it needs is a hand-off. The value is read only to use it.
 pub fn adopt(keychain: &Keychain, item: &Item, made_by: &str) -> Result<(SigningKey, Adopted), SignerError> {
-    adopt_or(keychain, item, made_by, || {
-        write_key(keychain, item, made_by, ed25519_dalek::SigningKey::generate(&mut rand_core::OsRng), Adopted::Made)
-    })
+    adopt_kind(keychain, item, made_by)
+}
+
+/// [`adopt`] for a P-256 key ([`P256Key`]): the same decision and the same refusals, the kind written at make and read
+/// back. An item holding an Ed25519 key, one made before kinds included, is [`SignerError::WrongKind`].
+///
+/// # Errors
+/// [`adopt`]'s refusals, and [`SignerError::WrongKind`] or [`SignerError::UnknownKind`].
+pub fn adopt_p256(keychain: &Keychain, item: &Item, made_by: &str) -> Result<(P256Key, Adopted), SignerError> {
+    adopt_kind(keychain, item, made_by)
+}
+
+/// [`held`] for a P-256 key: read and never made.
+///
+/// # Errors
+/// [`held`]'s refusals, and [`SignerError::WrongKind`] or [`SignerError::UnknownKind`].
+pub fn held_p256(keychain: &Keychain, item: &Item, made_by: &str) -> Result<Option<(P256Key, Adopted)>, SignerError> {
+    held_with(keychain, item, made_by, None)
+}
+
+fn adopt_kind<K: Material>(keychain: &Keychain, item: &Item, made_by: &str) -> Result<(K, Adopted), SignerError> {
+    adopt_or(keychain, item, made_by, || write_key(keychain, item, made_by, K::generate(), Adopted::Made))
 }
 
 /// The key a product held before custody (`key`: its 32 bytes, or 64 hex digits, a newline allowed), brought into
@@ -180,7 +312,7 @@ pub fn adopt_existing(
     let given = seed_of(item, key)?;
     let public = given.verifying_key();
     let (kept, how) =
-        adopt_or(keychain, item, made_by, || write_key(keychain, item, made_by, given, Adopted::Imported))?;
+        adopt_or(keychain, item, made_by, || write_key(keychain, item, made_by, SigningKey(given), Adopted::Imported))?;
     if kept.verifying_key() != public {
         return Err(SignerError::Forked(item.clone()));
     }
@@ -289,13 +421,13 @@ fn nix_uid() -> u32 {
 
 /// [`step`]'s host for [`adopt`] and [`adopt_existing`]: custody read, then what `step` says, with `make` the one
 /// case that writes a key.
-fn adopt_or(
+fn adopt_or<K: Material>(
     keychain: &Keychain,
     item: &Item,
     made_by: &str,
-    make: impl FnOnce() -> Result<(SigningKey, Adopted), SignerError>,
-) -> Result<(SigningKey, Adopted), SignerError> {
-    match held(keychain, item, made_by)? {
+    make: impl FnOnce() -> Result<(K, Adopted), SignerError>,
+) -> Result<(K, Adopted), SignerError> {
+    match held_with(keychain, item, made_by, None)? {
         Some(kept) => Ok(kept),
         None => make(),
     }
@@ -332,7 +464,7 @@ struct ByPublicHalf<'a>(&'a dyn FreshReader);
 
 impl crate::custody::Confirm for ByPublicHalf<'_> {
     fn confirms(&self, item: &Item, value: &Secret) -> Confirmed {
-        let Ok(written) = parse(item, value) else {
+        let Ok(written) = parse::<SigningKey>(item, value) else {
             return Confirmed::Cannot(format!("{item} doesn't hold a 32-byte key"));
         };
         match self.0.public_of(item) {
@@ -358,12 +490,12 @@ pub fn held_confirmed(
     held_with(keychain, item, made_by, Some(&ByPublicHalf(fresh)))
 }
 
-fn held_with(
+fn held_with<K: Material>(
     keychain: &Keychain,
     item: &Item,
     made_by: &str,
     confirm: Option<&dyn crate::custody::Confirm>,
-) -> Result<Option<(SigningKey, Adopted)>, SignerError> {
+) -> Result<Option<(K, Adopted)>, SignerError> {
     let read = match keychain.held(item) {
         // A move kept short of its other reader (or cut after its write) leaves both: a pending hand-off, never used
         // past, so a kept `.next` is never left behind unconfirmed.
@@ -426,15 +558,15 @@ fn held_with(
 
 /// Write `key` into `item` for `made_by`, read it back and compare: how [`adopt`] makes one and [`adopt_existing`]
 /// imports one, said as `how`.
-fn write_key(
+fn write_key<K: Material>(
     keychain: &Keychain,
     item: &Item,
     made_by: &str,
-    key: ed25519_dalek::SigningKey,
+    key: K,
     how: Adopted,
-) -> Result<(SigningKey, Adopted), SignerError> {
-    let made = key.verifying_key();
-    let value = zeroize::Zeroizing::new(hex(&key.to_bytes()));
+) -> Result<(K, Adopted), SignerError> {
+    let made = key.public_bytes();
+    let value = encode(&key);
     match keychain.add(item, &Secret::new(value.as_bytes().to_vec()), made_by) {
         Ok(()) => {}
         // Another process made it first: read its, never write over it.
@@ -447,8 +579,8 @@ fn write_key(
         Err(e) => return Err(unavailable(keychain, item, made_by, e)),
     }
     let back = keychain.get(item).map_err(|e| unavailable(keychain, item, made_by, e))?;
-    let kept = parse(item, &back)?;
-    if kept.verifying_key() != made {
+    let kept = parse::<K>(item, &back)?;
+    if kept.public_bytes() != made {
         return Err(SignerError::Store(format!("{item} was written but reads back another key")));
     }
     Ok((kept, how))
@@ -560,7 +692,7 @@ fn not_held(next: Result<bool, CustodyError>) -> Result<Read, SignerError> {
 
 /// This build's key from a held item: this build's by [`ours`], read again after the value (a hand-off may have just
 /// moved it), and a key.
-fn held_by(keychain: &Keychain, item: &Item, made_by: &str, secret: &Secret) -> Result<SigningKey, SignerError> {
+fn held_by<K: Material>(keychain: &Keychain, item: &Item, made_by: &str, secret: &Secret) -> Result<K, SignerError> {
     if !ours(keychain, item, made_by) {
         let maker = keychain.maker(item);
         return Err(SignerError::AnotherBuilds { item: item.clone(), maker, this_build: made_by.to_owned() });
@@ -577,10 +709,20 @@ fn unavailable(keychain: &Keychain, item: &Item, made_by: &str, e: CustodyError)
     }
 }
 
-/// The item's value: 64 hex digits, a trailing newline allowed (Artichoke's role items are written so).
-fn parse(item: &Item, secret: &Secret) -> Result<SigningKey, SignerError> {
+/// The item's value: 64 hex digits, a trailing newline allowed (Artichoke's role items are written so), after
+/// `<kind>:` for any kind but Ed25519. No kind reads as Ed25519 ([`Kind`]); the kind read must be `K`'s.
+fn parse<K: Material>(item: &Item, secret: &Secret) -> Result<K, SignerError> {
     secret.expose(|value| {
         let text = std::str::from_utf8(value).map_err(|_| SignerError::NotAKey(item.clone()))?.trim();
+        let (held, text) = match text.split_once(':') {
+            None => (Kind::Ed25519, text),
+            Some(("ed25519", rest)) => (Kind::Ed25519, rest),
+            Some(("p256", rest)) => (Kind::P256, rest),
+            Some((word, _)) => return Err(SignerError::UnknownKind { item: item.clone(), word: word.to_owned() }),
+        };
+        if held != K::KIND {
+            return Err(SignerError::WrongKind { item: item.clone(), held, asked: K::KIND });
+        }
         let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
         if text.len() != 64 {
             return Err(SignerError::NotAKey(item.clone()));
@@ -588,7 +730,7 @@ fn parse(item: &Item, secret: &Secret) -> Result<SigningKey, SignerError> {
         for (i, b) in bytes.iter_mut().enumerate() {
             *b = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(|_| SignerError::NotAKey(item.clone()))?;
         }
-        Ok(SigningKey(ed25519_dalek::SigningKey::from_bytes(&bytes)))
+        K::from_scalar(&bytes).ok_or_else(|| SignerError::NotAKey(item.clone()))
     })
 }
 
@@ -597,12 +739,16 @@ fn seed_of(item: &Item, key: &[u8]) -> Result<ed25519_dalek::SigningKey, SignerE
     if let Ok(seed) = <[u8; 32]>::try_from(key) {
         return Ok(ed25519_dalek::SigningKey::from_bytes(&zeroize::Zeroizing::new(seed)));
     }
-    parse(item, &Secret::new(key.to_vec())).map(|k| k.0)
+    parse::<SigningKey>(item, &Secret::new(key.to_vec())).map(|k| k.0)
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
+
+#[cfg(test)]
+#[path = "signer_kind_tests.rs"]
+mod kind_tests;
 
 #[cfg(test)]
 mod tests {
@@ -615,17 +761,17 @@ mod tests {
     use crate::custody::{Item, Keychain};
     use ed25519_dalek::Verifier as _;
 
-    const ME: &str = "identifier \"ai.anemnez.exampled\" and anchor apple generic";
-    const OTHER: &str = "identifier \"ai.anemnez.otherd\" and anchor apple generic";
+    pub(super) const ME: &str = "identifier \"ai.anemnez.exampled\" and anchor apple generic";
+    pub(super) const OTHER: &str = "identifier \"ai.anemnez.otherd\" and anchor apple generic";
 
-    fn keychain() -> (tempfile::TempDir, Keychain, std::path::PathBuf) {
+    pub(super) fn keychain() -> (tempfile::TempDir, Keychain, std::path::PathBuf) {
         let dir = tempfile::tempdir().expect("scratch");
         let path = dir.path().join("proof.keychain-db");
         let k = Keychain::create_at(&path, "proof-only").expect("a keychain of its own");
         (dir, k, path)
     }
 
-    fn item(node: &str) -> Item {
+    pub(super) fn item(node: &str) -> Item {
         Item::new("ai.anemnez.example.signer", account("signer", node))
     }
 

@@ -164,6 +164,19 @@ never travels (LADON §3). `signer::adopt(keychain, item, made_by)` answers the 
 - The service, the account and the requirement are the caller's. `<signer>@<node id>` is the default
   account shape, so two hosts hold two keys.
 
+<!-- claim: a-key-says-its-kind -->
+**A key says its kind, and is read only as that kind** (ergon:J/node-key-custody; N m/89212, G m/89211). A key can be
+Ed25519 (`signer::adopt`) or P-256 (`signer::adopt_p256`). A P-256 key is a node's mTLS key in Fabric NODE_KEY.md, and
+its attestations share it. Both kinds go through one adopt path and one decision (`step`), with the same refusals.
+- **The kind is written at make and read back at every read.** A P-256 item's value is `p256:<hex>`. An Ed25519 item's
+  value stays bare hex, as before kinds, so a 0.1 reader still reads it. `public_bytes` hands out either kind's public
+  half (P-256's as the 65-byte uncompressed point). `public_of` stays the 32-byte Ed25519 half, so no reader breaks.
+- **No kind reads as Ed25519.** An item made before kinds carries none and reads as Ed25519: the schema 1 rule.
+- **A kind other than the one asked for is refused** (`key-kind-mismatch`), never read as the other, and nothing is made
+  beside it. A kind word this build doesn't know is refused by name (`key-kind-unknown`), never read as Ed25519.
+- **No P-256 key is imported.** A key that sat in a readable file is never taken into custody (NODE_KEY.md §2), so
+  `adopt_existing` and `adopt_file` stay Ed25519 only, and `adopt_p256` only makes.
+
 <!-- claim: a-key-held-before-custody-is-adopted-never-reminted -->
 **A key a product held before custody is adopted, never reminted** (D m/30267: on a live host, a role key that
 silently changes breaks everything signed under it). `signer::adopt_existing(keychain, item, made_by, key)` takes
