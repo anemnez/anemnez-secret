@@ -17,6 +17,9 @@ impl Kernel for Stand {
     fn held(&self, _: &[u8], _: &str) -> Result<Held, IdentityError> {
         self.held.clone()
     }
+    fn placed(&self, _: &[u8]) -> Result<crate::identity::placed::Placed, String> {
+        Ok(crate::identity::placed::Placed { path: "/Users/x/.anemnez/bin/peer".into(), mounts: vec!["/".into()] })
+    }
 }
 
 fn signature(team: &str) -> Signature {

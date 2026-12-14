@@ -131,10 +131,13 @@ pub fn of_peer_judged(socket: std::os::fd::BorrowedFd<'_>) -> Result<Identity, I
     judged_peer(&token, &running::Mac)
 }
 
-/// The one judgment of a peer by its audit token: strictly valid against [`APPLE_ANCHORED`] and judged; or, on
+/// The one judgment of a peer by its audit token: refused, before its file is read, if it runs from outside the boot
+/// volume group ([`placed::guard`]); else strictly valid against [`APPLE_ANCHORED`] and judged; or, on
 /// [`STATIC_CODE_CHANGED`] alone (a file replaced under it), judged as the code that runs by `kernel` (D m/67362).
 #[cfg(target_os = "macos")]
 fn judged_peer(token: &[u8], kernel: &impl running::Kernel) -> Result<Identity, IdentityError> {
+    // Where it runs from, before anything reads its file (D's must a-guarded-peer-is-never-opened, m/96016).
+    placed::guard(&kernel.placed(token).map_err(IdentityError::Unread)?)?;
     let code = macos::guest_by_audit(token).map_err(IdentityError::Unread)?;
     match macos::status_against(&code, APPLE_ANCHORED)? {
         0 => judged(macos::signature_of(&code)?.0),
@@ -776,6 +779,8 @@ impl TrustTable {
     }
 }
 
+#[path = "identity_placed.rs"]
+mod placed;
 #[path = "identity_running.rs"]
 mod running;
 
