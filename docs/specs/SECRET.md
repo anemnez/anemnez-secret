@@ -228,6 +228,24 @@ moved from fabric's step 0 `writers.rs`).
   moment of an upgrade, not the signature's verdict, so it is judged as the code that runs (below); every other
   strict-validity failure is Unmet (D m/50377). Readers move to the typed form, then `of_peer`'s string form retires.
 
+<!-- claim: a-guarded-peer-is-never-opened -->
+- **A peer off the boot volume is refused before its file is opened** (D m/96016; ergon:F/peer-check-on-removable-volume).
+  Judging a peer never opens a file on another volume. Before anything reads the peer's file, its path is taken from
+  the kernel by its audit token (`proc_pidpath_audittoken`) and matched by text against the mount table, read
+  without touching any path on it (`getfsstat`, `MNT_NOWAIT`). A peer whose mount is outside the boot volume group
+  (`/`, or `/System/Volumes/...`) is Unmet, `peer-on-another-volume: runs from <mount>: no product of ours is placed
+  there`: no open, no stat, no static code. Everything of ours is placed on the boot volume, the daemons in
+  fabricd's instances and the CLIs in `~/.anemnez/bin`, so what runs from another volume is a build or a test
+  binary. Opening it would raise a Files and Folders prompt for the judging daemon when that volume is removable
+  (MB16, 2026-12-14). The path only ever lowers standing, never raises it, so a lie about it gains nothing. A path
+  the kernel can't give is Unread.
+- **A peer check ends at its bound** (D m/96016, must a-peer-check-ends-at-its-bound). Judging a peer blocks, and a
+  prompt raised some other way could hold it. So it costs one connection its bound, never the accept loop: the SDK's
+  planes, the one caller on accept, run it off the async workers within `IDENTIFY_WITHIN` (5 s). Past that the
+  connection's code is unread, and its policy decides it. At most `IDENTIFYING_AT_MOST` (64) identify at once, so a
+  flood never takes every blocking worker (anemnez-service `product/planes.rs`, proven by its own rows). `Verdicts`
+  never holds its lock while a check runs, and never caches an Unread.
+
 <!-- claim: a-replaced-binary-is-judged-as-the-code-that-runs -->
 - **A replaced binary is judged as the code that runs** (D m/67362, m/67369; M m/67360). On
   `errSecCSStaticCodeChanged` alone, the peer is judged by what the kernel holds for its audit token, never by the

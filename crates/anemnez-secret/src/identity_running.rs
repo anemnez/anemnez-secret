@@ -44,6 +44,9 @@ pub(super) trait Kernel {
     fn running(&self, token: &[u8]) -> Result<Running, String>;
     /// Its own signature checked against `requirement`, by the call's own verdict.
     fn held(&self, token: &[u8], requirement: &str) -> Result<Held, IdentityError>;
+    /// Where it runs from: its path and the mount table, neither read by opening a path (D m/96016). Err when the
+    /// kernel can't say: nothing judged.
+    fn placed(&self, token: &[u8]) -> Result<crate::identity::placed::Placed, String>;
 }
 
 /// The status a running code must hold to be judged by what runs: valid, and killed rather than run invalid.
@@ -279,6 +282,9 @@ impl Kernel for Mac {
     }
     fn held(&self, token: &[u8], requirement: &str) -> Result<Held, IdentityError> {
         mac::held(token, requirement)
+    }
+    fn placed(&self, token: &[u8]) -> Result<crate::identity::placed::Placed, String> {
+        crate::identity::placed::mac::placed(token)
     }
 }
 

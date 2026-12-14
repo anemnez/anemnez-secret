@@ -106,6 +106,12 @@ spoken_for("a-caller-is-known-by-its-code-signature", {
 	"identity::tests::a_peers_audit_token_is_the_kernels_32_bytes_naming_that_process",
 	"identity::tests::a_process_knows_its_own_identity_by_the_same_check",
 })
+spoken_for("a-guarded-peer-is-never-opened", {
+	"identity::placed::tests::a_path_lies_on_the_longest_mount_above_it_at_a_boundary",
+	"identity::placed::tests::a_peer_off_the_boot_volume_group_is_refused_naming_its_mount",
+	"identity::placed::tests::a_guarded_peer_is_refused_before_its_code_is_looked_for",
+	"identity::placed::tests::the_kernel_names_a_peers_path_and_the_mount_table_without_opening_either",
+})
 spoken_for("a-replaced-binary-is-judged-as-the-code-that-runs", {
 	"identity::running::tests::a_binary_replaced_under_a_running_peer_is_admitted_as_the_code_that_runs",
 	"identity::running::tests::a_status_without_kill_on_invalid_is_refused_by_name",

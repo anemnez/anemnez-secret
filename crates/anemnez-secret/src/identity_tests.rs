@@ -411,7 +411,11 @@ fn a_peers_audit_token_finds_its_code_and_an_ad_hoc_peer_is_no_identity() {
     use std::os::fd::AsFd;
     let (ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
     let found = of_peer(ours.as_fd()).expect_err("an ad hoc test binary");
-    assert!(found.contains("not Apple-anchored"), "the token was read and the code checked: {found}");
+    // Built off the boot volume group (a build volume), it's refused where it runs from, before its code is read.
+    assert!(
+        found.contains("not Apple-anchored") || found.starts_with("peer-on-another-volume: "),
+        "the token was read and the peer judged: {found}"
+    );
 }
 
 /// A peer whose signature was read and judged is Unmet, by the variant; one that couldn't be read (here no socket
