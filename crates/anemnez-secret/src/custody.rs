@@ -318,9 +318,13 @@ impl Keychain {
     }
 
     fn error(item: &Item, e: &security_framework::base::Error) -> CustodyError {
-        match e.code() {
+        Self::error_of(item, e.code())
+    }
+
+    fn error_of(item: &Item, code: i32) -> CustodyError {
+        match code {
             NOT_FOUND => CustodyError::NotHeld(item.clone()),
-            INTERACTION_NOT_ALLOWED | AUTH_FAILED => CustodyError::Unavailable { item: item.clone(), status: e.code() },
+            INTERACTION_NOT_ALLOWED | AUTH_FAILED => CustodyError::Unavailable { item: item.clone(), status: code },
             DUPLICATE => CustodyError::Exists(item.clone()),
             status => CustodyError::Store { item: item.clone(), status },
         }
@@ -393,15 +397,34 @@ impl Keychain {
         }
     }
 
-    /// Forget `item`.
+    /// Forget `item`, and say so only once it is gone (E m/95496): the delete's own status is kept (security-framework's
+    /// `delete` drops it), and the item is looked up again, so a refused delete is never answered `Ok`.
     pub fn remove(&self, item: &Item) -> Result<(), CustodyError> {
+        use core_foundation::base::TCFType as _;
         let keychains = self.keychains();
-        match find_generic_password(keychains.as_deref(), &item.service, &item.account) {
-            Ok((_, found)) => {
-                found.delete();
-                Ok(())
-            }
-            Err(e) => Err(Self::error(item, &e)),
+        let deleted = match find_generic_password(keychains.as_deref(), &item.service, &item.account) {
+            // SAFETY: `found` is a live keychain item this call holds; the delete reads it and returns a status.
+            Ok((_, found)) => unsafe {
+                security_framework_sys::keychain_item::SecKeychainItemDelete(found.as_concrete_TypeRef())
+            },
+            Err(e) => return Err(Self::error(item, &e)),
+        };
+        let after =
+            find_generic_password(keychains.as_deref(), &item.service, &item.account).map(|_| ()).map_err(|e| e.code());
+        Self::removed(item, deleted, after)
+    }
+
+    /// What a remove answers, from its delete's status and the look-up after it. Pure. Gone is `Ok` whatever the
+    /// delete said (another remover may have got there first). Still held is the delete's own refusal, by its status,
+    /// or, after a delete that said it worked, `Store` with errSecDuplicateItem, the OS's word for an item that is
+    /// there. A look-up that can't be read says that, never `Ok`: the item may still be held.
+    fn removed(item: &Item, deleted: i32, after: Result<(), i32>) -> Result<(), CustodyError> {
+        match after {
+            Err(NOT_FOUND) => Ok(()),
+            Ok(()) if deleted != 0 => Err(Self::error_of(item, deleted)),
+            Ok(()) => Err(CustodyError::Store { item: item.clone(), status: DUPLICATE }),
+            Err(_) if deleted != 0 => Err(Self::error_of(item, deleted)),
+            Err(code) => Err(Self::error_of(item, code)),
         }
     }
 
@@ -1062,6 +1085,35 @@ mod tests {
         k.remove(&item).unwrap();
         assert!(!k.held(&item).unwrap());
         assert!(matches!(k.remove(&item), Err(CustodyError::NotHeld(_))));
+    }
+
+    /// E m/95496: a remove answers `Ok` only once the item is gone. A delete security-framework would have dropped the
+    /// refusal of (its `delete` returns nothing) is said by its own status, and a delete that said it worked with the
+    /// item still there is refused too; a look-up after it that can't be read is never `Ok`.
+    #[test]
+    fn a_remove_is_ok_only_once_the_item_is_gone() {
+        use crate::custody::{AUTH_FAILED, DUPLICATE, INTERACTION_NOT_ALLOWED, NOT_FOUND};
+        let item = Item::new("ai.anemnez.example.role", "promoter@01a195f1");
+        let removed = |deleted, after| Keychain::removed(&item, deleted, after);
+        assert_eq!(removed(0, Err(NOT_FOUND)), Ok(()), "deleted and gone");
+        assert_eq!(removed(NOT_FOUND, Err(NOT_FOUND)), Ok(()), "another remover got there first: gone is gone");
+        assert_eq!(
+            removed(AUTH_FAILED, Ok(())),
+            Err(CustodyError::Unavailable { item: item.clone(), status: AUTH_FAILED }),
+            "a refused delete, still held, says its own status"
+        );
+        assert_eq!(removed(-61, Ok(())), Err(CustodyError::Store { item: item.clone(), status: -61 }), "write refused");
+        assert_eq!(
+            removed(0, Ok(())),
+            Err(CustodyError::Store { item: item.clone(), status: DUPLICATE }),
+            "a delete that said it worked, with the item still there"
+        );
+        assert_eq!(
+            removed(0, Err(INTERACTION_NOT_ALLOWED)),
+            Err(CustodyError::Unavailable { item: item.clone(), status: INTERACTION_NOT_ALLOWED }),
+            "a look-up after it that can't be read is never Ok"
+        );
+        assert!(removed(AUTH_FAILED, Err(INTERACTION_NOT_ALLOWED)).is_err(), "nor after a refused delete");
     }
 
     /// `SECRET.md#a-held-key-is-read-only-by-its-owning-build`: `accounts` names every item under a
