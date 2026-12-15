@@ -6,16 +6,19 @@
 -- compiles them on their own. A file the build needs but the package leaves out, a path dependency
 -- without a version, or a manifest field the registry refuses is red here, never at publish time.
 --
+-- Every member is packed, in dependency order, so a member another takes by path and version (anemnez-boot-volume,
+-- the boot-volume judge anemnez-secret reads) is verified as the consumer will receive it, before it is ever published.
+--
 -- Nothing is uploaded. Publishing is the release's job, after a green gate.
 
 local packaged = prova.fixture("cargo_package", Scope.File, function()
 	return shell.run(
-		{ "cargo", "package", "-p", "anemnez-secret", "--allow-dirty" },
+		{ "cargo", "package", "--workspace", "--allow-dirty" },
 		{ cwd = prova.root, merge_stderr = true, timeout = "900s" }
 	)
 end)
 
-prova.test("the crate packages and builds from its package alone", {
+prova.test("each crate packages and builds from its package alone", {
 	requires = { "cargo" },
 	switch = "quality",
 	locks = { prova.writes("cargo") },

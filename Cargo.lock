@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "anemnez-boot-volume"
+version = "0.2.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "anemnez-clock"
 version = "0.1.55+77199d2d2c9d"
 source = "sparse+http://127.0.0.1:7787/crates/index/"
@@ -16,6 +23,7 @@ dependencies = [
 name = "anemnez-secret"
 version = "0.2.0"
 dependencies = [
+ "anemnez-boot-volume",
  "anemnez-clock",
  "anemnez-trust",
  "block2",

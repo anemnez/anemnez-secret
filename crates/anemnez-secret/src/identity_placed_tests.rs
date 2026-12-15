@@ -21,26 +21,8 @@ fn mounts() -> Vec<Mount> {
     .to_vec()
 }
 
-fn on(path: &str, mounts: &[Mount]) -> Option<String> {
-    mount_of(path, mounts).map(|m| m.on.clone())
-}
-
 fn placed(path: &str) -> Placed {
     Placed { path: path.to_owned(), mounts: mounts() }
-}
-
-/// A path lies on the longest mount above it, matched at a path boundary, never a mount whose name it only begins with.
-#[test]
-fn a_path_lies_on_the_longest_mount_above_it_at_a_boundary() {
-    let mounts = mounts();
-    let at = |path| on(path, &mounts);
-    assert_eq!(at("/Volumes/AIML/anemnez/build/target/debug/t").as_deref(), Some("/Volumes/AIML"));
-    assert_eq!(at("/Volumes/AIML").as_deref(), Some("/Volumes/AIML"));
-    assert_eq!(at("/Volumes/AIMLx/t").as_deref(), Some("/"), "a mount it only begins with isn't its mount");
-    assert_eq!(at("/System/Volumes/Data/Users/x/t").as_deref(), Some("/System/Volumes/Data"));
-    assert_eq!(at("/Users/x/.anemnez/bin/stoa").as_deref(), Some("/"));
-    assert_eq!(at("relative/t"), None);
-    assert_eq!(on("/Users/x/t", &[]), None);
 }
 
 /// The boot volume group passes; any other volume is Unmet by name, naming its mount; a path on no mount is Unread.
@@ -64,7 +46,7 @@ fn a_peer_off_the_boot_volume_group_is_refused_naming_its_mount() {
 
 /// The group is what each mount comes from, never where it is mounted: under `/System/Volumes/` an autofs map, a disk
 /// mounted below Data and the iBoot container are each refused, and a volume of the boot disk mounted anywhere (`/nix`)
-/// passes. With no root in the table, nothing passes. Red with the group decided by mount-point text.
+/// passes. With no root in the table, nothing passes. The judge itself is anemnez-boot-volume's, proven whole there; this holds that the guard reads it.
 #[test]
 fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
     for elsewhere in ["/System/Volumes/Data/home/x/peer", "/System/Volumes/Data/mnt/peer", "/System/Volumes/xarts/p"] {
@@ -75,10 +57,6 @@ fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
     let rootless: Vec<Mount> = mounts().into_iter().filter(|m| m.on != "/").collect();
     let path = "/System/Volumes/Data/Users/x/t";
     assert!(guard(&Placed { path: path.into(), mounts: rootless }).is_err(), "no root: nothing is the boot group");
-    assert_eq!(whole_disk("/dev/disk3s1s1"), Some("/dev/disk3"));
-    assert_eq!(whole_disk("/dev/disk30s1"), Some("/dev/disk30"));
-    assert_eq!(whole_disk("map auto_home"), None);
-    assert_eq!(whole_disk("/dev/disk"), None);
 }
 
 /// The judgment reads where a peer runs from first, and a peer off the boot volume group is refused there: nothing
