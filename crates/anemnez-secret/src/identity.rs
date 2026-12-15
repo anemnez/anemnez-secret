@@ -487,7 +487,13 @@ pub fn signer(apple: bool, apple_generic: bool, team: Option<String>) -> Signer 
 #[cfg(target_os = "macos")]
 pub fn code_of_pid(pid: i32) -> Result<CodeIdentity, String> {
     let (token, process) = token_of_pid(pid)?;
-    let code = guarded_guest(&token)?;
+    code_of_token(&token, process, &running::Mac)
+}
+
+/// [`code_of_pid`]'s read of the code `token` names, guarded through `kernel`: the seam its row plants a place in.
+#[cfg(target_os = "macos")]
+fn code_of_token(token: &[u8], process: Token, kernel: &impl running::Kernel) -> Result<CodeIdentity, String> {
+    let code = guarded_guest(token, kernel)?;
     let (identifier, apple, generic, team) = macos::code_identity(&code)?;
     Ok(CodeIdentity { identifier, signer: signer(apple, generic, team), process })
 }
@@ -700,18 +706,25 @@ pub fn peer_pid(socket: std::os::fd::BorrowedFd<'_>) -> Result<i32, String> {
 /// The signature of the code behind a local socket's peer, if it meets `requirement`.
 #[cfg(target_os = "macos")]
 pub fn signature_of_peer(socket: std::os::fd::BorrowedFd<'_>, requirement: &str) -> Result<Signature, String> {
-    macos::check(&guarded_guest(&audit_token(socket)?)?, requirement)
+    signature_of_token(&audit_token(socket)?, requirement, &running::Mac)
+}
+
+/// [`signature_of_peer`]'s check of the code `token` names, guarded through `kernel`: the seam its row plants a place in.
+#[cfg(target_os = "macos")]
+fn signature_of_token(token: &[u8], requirement: &str, kernel: &impl running::Kernel) -> Result<Signature, String> {
+    macos::check(&guarded_guest(token, kernel)?, requirement)
 }
 
 /// The running code `token` names, found only once where it runs from is in the boot volume group ([`placed::guard`]):
 /// the one way every reader of a process's code but [`judged_peer`] reaches it, so none opens a file on another volume
-/// (I's must the-claim-is-what-the-code-holds). [`judged_peer`] guards through its kernel, for its rows.
+/// (I's must the-claim-is-what-the-code-holds). Where it runs from is `kernel`'s word ([`running::Mac`] in the product),
+/// as [`judged_peer`]'s is, so a row plants a place off the boot group on any host (I's nit guarded-guest-seam).
 ///
 /// # Errors
 /// Refused where it runs from, in its words, or its code not found.
 #[cfg(target_os = "macos")]
-fn guarded_guest(token: &[u8]) -> Result<macos::Code, String> {
-    placed::guard(&placed::mac::placed(token)?).map_err(|refused| refused.why().to_owned())?;
+fn guarded_guest(token: &[u8], kernel: &impl running::Kernel) -> Result<macos::Code, String> {
+    placed::guard(&kernel.placed(token)?).map_err(|refused| refused.why().to_owned())?;
     macos::guest_by_audit(token)
 }
 
