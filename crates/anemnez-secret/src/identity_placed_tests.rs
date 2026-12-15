@@ -59,25 +59,37 @@ fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
     assert!(guard(&Placed { path: path.into(), mounts: rootless }).is_err(), "no root: nothing is the boot group");
 }
 
+/// A kernel that says the peer runs from one planted path, on this table: its status and signature are never read
+/// for a guarded peer.
+#[cfg(target_os = "macos")]
+struct At(&'static str);
+
+#[cfg(target_os = "macos")]
+impl At {
+    fn placed_for_row(&self) -> Placed {
+        Placed { path: self.0.to_owned(), mounts: mounts() }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl crate::identity::running::Kernel for At {
+    fn running(&self, _: &[u8]) -> Result<crate::identity::running::Running, String> {
+        panic!("the kernel's status is never read for a guarded peer")
+    }
+    fn held(&self, _: &[u8], _: &str) -> Result<crate::identity::running::Held, IdentityError> {
+        panic!("its signature is never read for a guarded peer")
+    }
+    fn placed(&self, _: &[u8]) -> Result<Placed, String> {
+        Ok(self.placed_for_row())
+    }
+}
+
 /// The judgment reads where a peer runs from first, and a peer off the boot volume group is refused there: nothing
 /// after it is reached (its code isn't found, its signature isn't read). The same token placed on the boot volume
 /// goes on to look for its code, which a made-up token names none of, so it's Unread: the guard alone refused.
 #[cfg(target_os = "macos")]
 #[test]
 fn a_guarded_peer_is_refused_before_its_code_is_looked_for() {
-    use crate::identity::running::{Held, Kernel, Running};
-    struct At(&'static str);
-    impl Kernel for At {
-        fn running(&self, _: &[u8]) -> Result<Running, String> {
-            panic!("the kernel's status is never read for a guarded peer")
-        }
-        fn held(&self, _: &[u8], _: &str) -> Result<Held, IdentityError> {
-            panic!("its signature is never read for a guarded peer")
-        }
-        fn placed(&self, _: &[u8]) -> Result<Placed, String> {
-            Ok(Placed { path: self.0.to_owned(), mounts: mounts() })
-        }
-    }
     let token = [0u8; 32];
     let guarded = crate::identity::judged_peer(&token, &At("/Volumes/Untitled/peer")).expect_err("guarded");
     assert!(
@@ -117,25 +129,25 @@ fn the_kernel_names_a_peers_path_and_the_mount_table_without_opening_either() {
 }
 
 /// Every reader of a process's code is guarded, not the peer judgment alone (I's must the-claim-is-what-the-code-holds):
-/// [`crate::identity::code_of_pid`] and [`crate::identity::signature_of_peer`] say what the guard says for this test
-/// binary, refused where it runs from when it was built off the boot group (a build volume), and past the guard
-/// otherwise. Red with either reaching its code unguarded, where the binary is off the boot group.
+/// [`crate::identity::code_of_pid`] and [`crate::identity::signature_of_peer`] read this test binary's own code through
+/// the guard, placed by a planted kernel. Off the boot group both are refused where they run from, in the guard's own
+/// words; on it, both get past the guard. Red with either reaching its code unguarded, on any host (I's nit
+/// guarded-guest-seam: the binary's real place made it red only where cargo builds off the boot disk).
 #[cfg(target_os = "macos")]
 #[test]
 fn every_reader_of_a_process_code_is_guarded() {
-    use std::os::fd::AsFd;
-    let ((ours, _theirs), _token, at) = ours();
-    let by_pid = crate::identity::code_of_pid(std::process::id().cast_signed()).map(|_| ());
-    let by_peer = crate::identity::signature_of_peer(ours.as_fd(), "anchor apple").map(|_| ());
-    match guard(&at) {
-        Err(refused) => {
-            assert_eq!(by_pid, Err(refused.why().to_owned()), "code_of_pid, off the boot group");
-            assert_eq!(by_peer, Err(refused.why().to_owned()), "signature_of_peer, off the boot group");
-        }
-        Ok(()) => {
-            for said in [by_pid, by_peer].into_iter().filter_map(Result::err) {
-                assert!(!said.starts_with(PEER_ON_ANOTHER_VOLUME), "on the boot group, past the guard: {said}");
-            }
-        }
+    let ((_ours, _theirs), token, _at) = ours();
+    let process = crate::identity::token_of_pid(std::process::id().cast_signed()).expect("our own token").1;
+    let off = At("/Volumes/AIML/anemnez/build/target/debug/deps/t-1");
+    let refused = guard(&off.placed_for_row()).expect_err("off the boot group");
+    let by_pid = crate::identity::code_of_token(&token, process, &off).map(|_| ());
+    let by_peer = crate::identity::signature_of_token(&token, "anchor apple", &off).map(|_| ());
+    assert_eq!(by_pid, Err(refused.why().to_owned()), "code_of_pid, off the boot group");
+    assert_eq!(by_peer, Err(refused.why().to_owned()), "signature_of_peer, off the boot group");
+    let on = At("/Users/x/peer");
+    let by_pid = crate::identity::code_of_token(&token, process, &on).map(|_| ());
+    let by_peer = crate::identity::signature_of_token(&token, "anchor apple", &on).map(|_| ());
+    for said in [by_pid, by_peer].into_iter().filter_map(Result::err) {
+        assert!(!said.starts_with(PEER_ON_ANOTHER_VOLUME), "on the boot group, past the guard: {said}");
     }
 }
