@@ -36,7 +36,8 @@ pub enum Placement<'a> {
     Boot(&'a Mount),
     /// On another volume: this mount.
     Elsewhere(&'a Mount),
-    /// On no mount the table lists (a relative path, or an empty table): where it lies is unknown.
+    /// On no mount the table lists (a relative path, or an empty table), or the table holds no root to judge the group
+    /// by (a short read): where it lies is unknown, never "elsewhere" (G's nit no-root-is-unknown).
     Unmounted,
 }
 
@@ -68,9 +69,13 @@ pub fn on_boot_group(mount: &Mount, mounts: &[Mount]) -> bool {
     root.is_some_and(|root| whole_disk(&mount.from) == Some(root))
 }
 
-/// Where `path` lies by `mounts`: on the boot volume group, on another volume, or on no mount listed. Pure.
+/// Where `path` lies by `mounts`: on the boot volume group, on another volume, or unknown (on no mount listed, or a
+/// table with no root, so the group can't be judged). Pure.
 #[must_use]
 pub fn placement<'a>(path: &str, mounts: &'a [Mount]) -> Placement<'a> {
+    if !mounts.iter().any(|m| m.on == "/") {
+        return Placement::Unmounted;
+    }
     match mount_of(path, mounts) {
         Some(mount) if on_boot_group(mount, mounts) => Placement::Boot(mount),
         Some(mount) => Placement::Elsewhere(mount),

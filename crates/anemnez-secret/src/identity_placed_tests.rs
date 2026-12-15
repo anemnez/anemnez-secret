@@ -46,7 +46,7 @@ fn a_peer_off_the_boot_volume_group_is_refused_naming_its_mount() {
 
 /// The group is what each mount comes from, never where it is mounted: under `/System/Volumes/` an autofs map, a disk
 /// mounted below Data and the iBoot container are each refused, and a volume of the boot disk mounted anywhere (`/nix`)
-/// passes. With no root in the table, nothing passes. The judge itself is anemnez-boot-volume's, proven whole there; this holds that the guard reads it.
+/// passes. With no root in the table, where it runs from is unknown: Unread, never Unmet. The judge itself is anemnez-boot-volume's, proven whole there; this holds that the guard reads it.
 #[test]
 fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
     for elsewhere in ["/System/Volumes/Data/home/x/peer", "/System/Volumes/Data/mnt/peer", "/System/Volumes/xarts/p"] {
@@ -56,7 +56,8 @@ fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
     assert_eq!(guard(&placed("/nix/store/x/bin/peer")), Ok(()), "a volume of the boot disk");
     let rootless: Vec<Mount> = mounts().into_iter().filter(|m| m.on != "/").collect();
     let path = "/System/Volumes/Data/Users/x/t";
-    assert!(guard(&Placed { path: path.into(), mounts: rootless }).is_err(), "no root: nothing is the boot group");
+    let unknown = guard(&Placed { path: path.into(), mounts: rootless });
+    assert!(matches!(unknown, Err(IdentityError::Unread(_))), "no root: where it runs from is unknown: {unknown:?}");
 }
 
 /// The judgment reads where a peer runs from first, and a peer off the boot volume group is refused there: nothing

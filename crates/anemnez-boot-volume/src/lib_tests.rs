@@ -40,7 +40,7 @@ fn a_path_lies_on_the_longest_mount_above_it_at_a_boundary() {
 
 /// The group is what each mount comes from, never where it is mounted: under `/System/Volumes/` an autofs map, a disk
 /// mounted below Data and the iBoot container are each elsewhere, and a volume of the boot disk mounted anywhere
-/// (`/nix`) is in it. With no root in the table, nothing is. Red with the group decided by mount-point text.
+/// (`/nix`) is in it. Red with the group decided by mount-point text.
 #[test]
 fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
     let mounts = mounts();
@@ -56,8 +56,6 @@ fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
     ] {
         assert!(matches!(placement(elsewhere, &mounts), Placement::Elsewhere(_)), "{elsewhere}");
     }
-    let rootless: Vec<Mount> = mounts.iter().filter(|m| m.on != "/").cloned().collect();
-    assert!(matches!(placement("/System/Volumes/Data/Users/x/t", &rootless), Placement::Elsewhere(_)), "no root");
     assert_eq!(placement("relative/t", &mounts), Placement::Unmounted);
     assert_eq!(whole_disk("/dev/disk3s1s1"), Some("/dev/disk3"));
     assert_eq!(whole_disk("/dev/disk30s1"), Some("/dev/disk30"));
@@ -71,4 +69,15 @@ fn the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted() {
 fn the_kernels_table_holds_the_root_on_the_boot_group() {
     let mounts = kernel_mounts().expect("the table reads").expect("macOS has one");
     assert!(matches!(placement("/", &mounts), Placement::Boot(_)), "{mounts:?}");
+}
+
+/// A table with no root (a short read that still returned rows) can't judge the group, so every path's place is
+/// unknown, never "elsewhere": each consumer says it unread, not a wrong reason (G's nit no-root-is-unknown). Red with
+/// the rootless table judged, which says Elsewhere.
+#[test]
+fn a_table_with_no_root_leaves_every_place_unknown() {
+    let rootless: Vec<Mount> = mounts().into_iter().filter(|m| m.on != "/").collect();
+    for path in ["/System/Volumes/Data/Users/x/t", "/Volumes/AIML/t", "/Users/x/t"] {
+        assert_eq!(placement(path, &rootless), Placement::Unmounted, "{path}");
+    }
 }
