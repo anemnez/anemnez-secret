@@ -117,9 +117,11 @@ spoken_for("a-processs-code-identity-is-read-from-its-audit-token", {
 	"identity::tests::a_running_apple_binary_reads_as_apple_and_an_exited_pid_is_err",
 	"identity::tests::this_test_process_reads_as_ad_hoc",
 })
+spoken_for("a-remove-is-ok-only-once-gone", {
+	"custody::tests::a_remove_is_ok_only_once_the_item_is_gone",
+})
 spoken_for("a-held-key-is-read-only-by-its-owning-build", {
 	"custody::tests::an_item_holds_what_was_put_under_it",
-	"custody::tests::a_remove_is_ok_only_once_the_item_is_gone",
 	"custody::tests::errors_never_say_the_value_and_locked_is_not_not_held",
 	"custody::tests::another_builds_item_reads_unavailable_without_a_dialog",
 	"custody::tests::an_item_carried_across_trusts_its_teams_requirements_alone",

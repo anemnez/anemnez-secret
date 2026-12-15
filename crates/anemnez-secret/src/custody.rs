@@ -416,14 +416,16 @@ impl Keychain {
 
     /// What a remove answers, from its delete's status and the look-up after it. Pure. Gone is `Ok` whatever the
     /// delete said (another remover may have got there first). Still held is the delete's own refusal, by its status,
-    /// or, after a delete that said it worked, `Store` with errSecDuplicateItem, the OS's word for an item that is
-    /// there. A look-up that can't be read says that, never `Ok`: the item may still be held.
+    /// or, after a delete that said it worked or found nothing (a re-add raced it), `Store` with errSecDuplicateItem,
+    /// the OS's word for an item that is there: never `NotHeld` while it is held (I's nit). A look-up that can't be
+    /// read says that, never `Ok`, and never `NotHeld` from a delete that found nothing: the item may still be held.
     fn removed(item: &Item, deleted: i32, after: Result<(), i32>) -> Result<(), CustodyError> {
+        let refused = deleted != 0 && deleted != NOT_FOUND;
         match after {
             Err(NOT_FOUND) => Ok(()),
-            Ok(()) if deleted != 0 => Err(Self::error_of(item, deleted)),
+            Ok(()) if refused => Err(Self::error_of(item, deleted)),
             Ok(()) => Err(CustodyError::Store { item: item.clone(), status: DUPLICATE }),
-            Err(_) if deleted != 0 => Err(Self::error_of(item, deleted)),
+            Err(_) if refused => Err(Self::error_of(item, deleted)),
             Err(code) => Err(Self::error_of(item, code)),
         }
     }
@@ -1114,6 +1116,18 @@ mod tests {
             "a look-up after it that can't be read is never Ok"
         );
         assert!(removed(AUTH_FAILED, Err(INTERACTION_NOT_ALLOWED)).is_err(), "nor after a refused delete");
+        // I's nit: a delete that found nothing, then a look-up that finds the item (a re-add raced it), is held: said
+        // as Store with errSecDuplicateItem, never NotHeld. Nor is an unread look-up after it NotHeld.
+        assert_eq!(
+            removed(NOT_FOUND, Ok(())),
+            Err(CustodyError::Store { item: item.clone(), status: DUPLICATE }),
+            "held again after a delete that found nothing"
+        );
+        assert_eq!(
+            removed(NOT_FOUND, Err(INTERACTION_NOT_ALLOWED)),
+            Err(CustodyError::Unavailable { item: item.clone(), status: INTERACTION_NOT_ALLOWED }),
+            "an unread look-up after a delete that found nothing is unread, never not held"
+        );
     }
 
     /// `SECRET.md#a-held-key-is-read-only-by-its-owning-build`: `accounts` names every item under a
