@@ -20,11 +20,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "anemnez-peer"
+version = "0.2.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "anemnez-secret"
 version = "0.2.0"
 dependencies = [
  "anemnez-boot-volume",
  "anemnez-clock",
+ "anemnez-peer",
  "anemnez-trust",
  "block2",
  "core-foundation",

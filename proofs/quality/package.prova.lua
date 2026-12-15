@@ -7,7 +7,8 @@
 -- without a version, or a manifest field the registry refuses is red here, never at publish time.
 --
 -- Every member is packed, in dependency order, so a member another takes by path and version (anemnez-boot-volume,
--- the boot-volume judge anemnez-secret reads) is verified as the consumer will receive it, before it is ever published.
+-- the boot-volume judge, and anemnez-peer, the libc-only leaf of the peer reads, each of which anemnez-secret reads) is
+-- verified as the consumer will receive it, before it is ever published.
 --
 -- Nothing is uploaded. Publishing is the release's job, after a green gate.
 

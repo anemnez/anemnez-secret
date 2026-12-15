@@ -1,0 +1,12 @@
+[package]
+name = "anemnez-peer"
+description = "Who is on the other end of a local socket, read from the kernel: its audit token, its pid and its euid. libc alone, so any client takes it without anemnez-secret's trust and signing tree"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# libc alone, ever (E m/96728): anemnez-swarm-client takes this leaf, and every product links that client.
+[dependencies]
+libc = "0.2"

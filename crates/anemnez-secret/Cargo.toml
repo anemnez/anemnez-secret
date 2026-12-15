@@ -25,6 +25,8 @@ tempfile = "3"
 sha2 = "0.10"
 # identity: getsockopt(LOCAL_PEERTOKEN).
 libc = "0.2"
+# identity's peer reads, from the libc-only leaf beside this crate (ergon:N/peer-reads-leaf): re-exported, never copied.
+anemnez-peer = { path = "../anemnez-peer", version = "0.2", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # signer: a host's own Ed25519 key, or a P-256 one (a node's mTLS key), made from the OS's entropy.

@@ -311,48 +311,12 @@ pub fn of_peer_cached_judged(
     verdicts.get_or_check(&token, || judged_peer(&token, &running::Mac))
 }
 
-/// A local socket's peer's whole audit token (`audit_token_t`'s eight words: auid, euid, egid, ruid,
-/// rgid, pid, asid, pidversion): the ONE `LOCAL_PEERTOKEN` read every product calls (anemnez-service
-/// docs/specs/SHARED.md; anemnez-service `product::peer` re-exports it). Cheap: one getsockopt, no
-/// signature check. A short answer is an error, never a zero-filled token.
-///
-/// It is a LIVE read, not a record made at connect (H, 2026-11-09, measured): the kernel builds it from
-/// whatever process holds the socket's peer pid NOW, the last process to use the socket. After the
-/// connector execs it names the new image (a new pidversion), and a forked child writing on an
-/// inherited connection can be the one named. Read it at accept and keep what you read. What it proves is
-/// "the process using this socket now, by its holder's choice" (agora AGORA.md
-/// #what-a-peers-audit-token-proves); nothing authorizes on it alone before the PROC_PIDFDSOCKETINFO
-/// socket match.
+// The peer reads (audit_token_words, audit_token, peer_pid, and peer_euid beside them) live in the libc-only leaf
+// anemnez-peer (E m/96728, ergon:N/peer-reads-leaf), so a client every product links reads a peer without this crate's
+// trust and signing tree. Re-exported here, so every caller's path stays and there is one implementation (rule 2).
+pub use anemnez_peer::peer_euid;
 #[cfg(target_os = "macos")]
-pub fn audit_token_words(socket: std::os::fd::BorrowedFd<'_>) -> Result<[u32; 8], String> {
-    use std::os::fd::AsRawFd;
-    let mut token = [0u32; 8];
-    let mut len = std::mem::size_of_val(&token) as libc::socklen_t;
-    // SAFETY: a valid socket fd, and a buffer of `len` bytes (an audit_token_t) for getsockopt to fill.
-    let rc = unsafe {
-        libc::getsockopt(
-            socket.as_raw_fd(),
-            libc::SOL_LOCAL,
-            libc::LOCAL_PEERTOKEN,
-            token.as_mut_ptr().cast(),
-            &mut len,
-        )
-    };
-    if rc != 0 {
-        return Err(format!("its audit token cannot be read: {}", std::io::Error::last_os_error()));
-    }
-    if len as usize != std::mem::size_of_val(&token) {
-        return Err(format!("LOCAL_PEERTOKEN answered {len} bytes, not an audit token"));
-    }
-    Ok(token)
-}
-
-/// [`audit_token_words`] as the kernel's 32 bytes, for a daemon that hands its peer's token to Agora's
-/// `WhoIs` (agora-client), which names a process by this token and never by a pid (LADON.md §5b).
-#[cfg(target_os = "macos")]
-pub fn audit_token(socket: std::os::fd::BorrowedFd<'_>) -> Result<Vec<u8>, String> {
-    Ok(audit_token_words(socket)?.iter().flat_map(|w| w.to_ne_bytes()).collect())
-}
+pub use anemnez_peer::{audit_token, audit_token_words, peer_pid};
 
 /// A process, exactly: its pid and the version of that pid (a pid reused, or an exec, is another version). It
 /// carries the whole audit token it was read from (`words`), so a reader hands on the one read, never a token
@@ -686,15 +650,6 @@ pub fn fat_slices(head: &[u8]) -> Result<Option<Vec<(i32, i32)>>, String> {
         })
         .collect::<Result<Vec<_>, _>>()
         .map(Some)
-}
-
-/// The pid in a local socket's peer's audit token (its sixth word), read live (see [`audit_token_words`]):
-/// the process using the socket now, so a holder can require the one child it started (retrust).
-#[cfg(target_os = "macos")]
-pub fn peer_pid(socket: std::os::fd::BorrowedFd<'_>) -> Result<i32, String> {
-    let token = audit_token(socket)?;
-    let word = token.get(20..24).ok_or_else(|| "its audit token is too short to name a pid".to_owned())?;
-    Ok(i32::from_ne_bytes([word[0], word[1], word[2], word[3]]))
 }
 
 /// The signature of the code behind a local socket's peer, if it meets `requirement`.

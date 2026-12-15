@@ -231,6 +231,11 @@ moved from fabric's step 0 `writers.rs`).
   from its words, and `Verdicts` caches by that variant: a verified identity and Unmet are kept, Unread never. A binary swapped on disk under its running process (`errSecCSStaticCodeChanged`, -67034) is a
   moment of an upgrade, not the signature's verdict, so it is judged as the code that runs (below); every other
   strict-validity failure is Unmet (D m/50377). Readers move to the typed form, then `of_peer`'s string form retires.
+- **The peer reads are a libc-only leaf, `anemnez-peer`** (E m/96728; ergon:N/peer-reads-leaf): `audit_token_words`,
+  `audit_token`, `peer_pid` and `peer_euid` (the peer's effective uid, `getpeereid` on macOS, `SO_PEERCRED` on Linux:
+  the read a uid wall stands on). `identity` re-exports each, so there is one implementation and every caller's path
+  stays. A client every product links (anemnez-swarm-client's uid wall) takes the leaf, never this crate's trust and
+  signing tree. Its manifest holds it to libc alone.
 
 <!-- claim: a-guarded-peer-is-never-opened -->
 - **A peer off the boot volume is refused before its file is opened** (D m/96016; ergon:F/peer-check-on-removable-volume).
