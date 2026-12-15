@@ -487,7 +487,7 @@ pub fn signer(apple: bool, apple_generic: bool, team: Option<String>) -> Signer 
 #[cfg(target_os = "macos")]
 pub fn code_of_pid(pid: i32) -> Result<CodeIdentity, String> {
     let (token, process) = token_of_pid(pid)?;
-    let code = macos::guest_by_audit(&token)?;
+    let code = guarded_guest(&token)?;
     let (identifier, apple, generic, team) = macos::code_identity(&code)?;
     Ok(CodeIdentity { identifier, signer: signer(apple, generic, team), process })
 }
@@ -700,7 +700,19 @@ pub fn peer_pid(socket: std::os::fd::BorrowedFd<'_>) -> Result<i32, String> {
 /// The signature of the code behind a local socket's peer, if it meets `requirement`.
 #[cfg(target_os = "macos")]
 pub fn signature_of_peer(socket: std::os::fd::BorrowedFd<'_>, requirement: &str) -> Result<Signature, String> {
-    macos::check(&macos::guest_by_audit(&audit_token(socket)?)?, requirement)
+    macos::check(&guarded_guest(&audit_token(socket)?)?, requirement)
+}
+
+/// The running code `token` names, found only once where it runs from is in the boot volume group ([`placed::guard`]):
+/// the one way every reader of a process's code but [`judged_peer`] reaches it, so none opens a file on another volume
+/// (I's must the-claim-is-what-the-code-holds). [`judged_peer`] guards through its kernel, for its rows.
+///
+/// # Errors
+/// Refused where it runs from, in its words, or its code not found.
+#[cfg(target_os = "macos")]
+fn guarded_guest(token: &[u8]) -> Result<macos::Code, String> {
+    placed::guard(&placed::mac::placed(token)?).map_err(|refused| refused.why().to_owned())?;
+    macos::guest_by_audit(token)
 }
 
 /// One row of a host's trust table.

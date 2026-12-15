@@ -109,6 +109,8 @@ spoken_for("a-caller-is-known-by-its-code-signature", {
 spoken_for("a-guarded-peer-is-never-opened", {
 	"identity::placed::tests::a_path_lies_on_the_longest_mount_above_it_at_a_boundary",
 	"identity::placed::tests::a_peer_off_the_boot_volume_group_is_refused_naming_its_mount",
+	"identity::placed::tests::the_boot_group_is_what_a_mount_comes_from_never_where_it_is_mounted",
+	"identity::placed::tests::every_reader_of_a_process_code_is_guarded",
 	"identity::placed::tests::a_guarded_peer_is_refused_before_its_code_is_looked_for",
 	"identity::placed::tests::the_kernel_names_a_peers_path_and_the_mount_table_without_opening_either",
 })

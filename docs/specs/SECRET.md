@@ -226,15 +226,19 @@ moved from fabric's step 0 `writers.rs`).
 
 <!-- claim: a-guarded-peer-is-never-opened -->
 - **A peer off the boot volume is refused before its file is opened** (D m/96016; ergon:F/peer-check-on-removable-volume).
-  Judging a peer never opens a file on another volume. Before anything reads the peer's file, its path is taken from
-  the kernel by its audit token (`proc_pidpath_audittoken`) and matched by text against the mount table, read
-  without touching any path on it (`getfsstat`, `MNT_NOWAIT`). A peer whose mount is outside the boot volume group
-  (`/`, or `/System/Volumes/...`) is Unmet, `peer-on-another-volume: runs from <mount>: no product of ours is placed
-  there`: no open, no stat, no static code. Everything of ours is placed on the boot volume, the daemons in
-  fabricd's instances and the CLIs in `~/.anemnez/bin`, so what runs from another volume is a build or a test
-  binary. Opening it would raise a Files and Folders prompt for the judging daemon when that volume is removable
-  (MB16, 2026-12-14). The path only ever lowers standing, never raises it, so a lie about it gains nothing. A path
-  the kernel can't give is Unread.
+  Reading a process's code never opens a file on another volume: not judging a peer (`of_peer`), nor
+  `signature_of_peer`, nor `code_of_pid` (Agora's terminal walk, Minion's consent floor), which all reach its code
+  through the one guard. Before anything reads the process's file, its path is taken from the kernel by its audit token
+  (`proc_pidpath_audittoken`) and matched by text against the mount table, read without touching any path on it
+  (`getfsstat`, `MNT_NOWAIT`). Its mount is in the boot volume group when the kernel says it comes from the same whole
+  disk as `/` (`f_mntfromname`), never by where it is mounted, so an autofs map or a disk mounted under
+  `/System/Volumes/Data` is outside it. A process outside it is Unmet, `peer-on-another-volume: runs from <mount>
+  (<path>, on <device>): no product of ours is placed there`: no open, no stat, no static code. Everything of ours is
+  placed on the boot volume, the daemons in fabricd's instances and the CLIs in `~/.anemnez/bin`, so what runs from
+  another volume is a build or a test binary. Who keeps that premise true is asked of Fabric
+  (ergon:N/placement-holds-the-boot-volume). Opening it would raise a Files and Folders prompt for the reading daemon
+  when that volume is removable (MB16, 2026-12-14). The path only ever lowers standing, never raises it, so a lie about
+  it gains nothing. A path the kernel can't give is Unread.
 - **A peer check ends at its bound** (D m/96016, must a-peer-check-ends-at-its-bound). Judging a peer blocks, and a
   prompt raised some other way could hold it. So it costs one connection its bound, never the accept loop: the SDK's
   planes, the one caller on accept, run it off the async workers within `IDENTIFY_WITHIN` (5 s). Past that the
