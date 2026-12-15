@@ -70,12 +70,17 @@ fn this_test_binary_on_disk_reads_as_ad_hoc() {
     assert_eq!(read.signer, super::Signer::AdHoc, "{read:?}");
 }
 
-/// This test process reads too: its own identifier, signed ad hoc by the linker, never Apple or a team.
+/// This test process reads too: its own identifier, signed ad hoc by the linker, never Apple or a team. Built off the
+/// boot volume group (a build volume), it is refused where it runs from before its code is read
+/// (a-guarded-peer-is-never-opened, `every_reader_of_a_process_code_is_guarded`), so there it says that and no more.
 #[cfg(target_os = "macos")]
 #[test]
 fn this_test_process_reads_as_ad_hoc() {
     let me = i32::try_from(std::process::id()).expect("a pid");
-    let read = super::code_of_pid(me).expect("this process's code identity");
+    let read = match super::code_of_pid(me) {
+        Err(refused) if refused.starts_with(super::placed::PEER_ON_ANOTHER_VOLUME) => return,
+        read => read.expect("this process's code identity"),
+    };
     assert!(!read.identifier.is_empty());
     assert_eq!(read.signer, super::Signer::AdHoc, "{read:?}");
     assert_eq!(Some(read.process), super::current(me), "the same process current() names: pid and pidversion");

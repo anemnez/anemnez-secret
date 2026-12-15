@@ -18,7 +18,9 @@ impl Kernel for Stand {
         self.held.clone()
     }
     fn placed(&self, _: &[u8]) -> Result<crate::identity::placed::Placed, String> {
-        Ok(crate::identity::placed::Placed { path: "/Users/x/.anemnez/bin/peer".into(), mounts: vec!["/".into()] })
+        use crate::identity::placed::{Mount, Placed};
+        let root = Mount { on: "/".into(), from: "/dev/disk3s1s1".into() };
+        Ok(Placed { path: "/Users/x/.anemnez/bin/peer".into(), mounts: vec![root] })
     }
 }
 
