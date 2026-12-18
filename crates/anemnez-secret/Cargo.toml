@@ -16,7 +16,7 @@ anemnez-clock = { version = "0.1.55", registry-index = "sparse+http://127.0.0.1:
 # The house's team id, its one home (rule 2; D m/32487): a crate with no dependencies, MIT OR Apache-2.0, re-exported as
 # identity::ANEMNEZ_TEAM so callers' path stays. From Artichoke by version in the registry-index form, as the clock is
 # (E m/59014): Horai's bump reaches it, so it never lags a family move by git rev again.
-anemnez-trust = { version = "0.14.18", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
+anemnez-trust = { version = "0.14.19", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
 # identity: where a peer runs from is judged by the one boot-volume judge, a leaf Fabric's placement reads too (rule 2;
 # G's should one-judge, F m/100033).
 anemnez-boot-volume = { path = "../anemnez-boot-volume", version = "0.2", registry-index = "sparse+http://127.0.0.1:7787/crates/index/" }
