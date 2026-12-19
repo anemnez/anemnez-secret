@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "anemnez-boot-volume"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
 ]
@@ -21,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "anemnez-secret"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anemnez-boot-volume",
  "anemnez-clock",
@@ -46,9 +46,9 @@ dependencies = [
 
 [[package]]
 name = "anemnez-trust"
-version = "0.14.19+56ca77f8cfd7"
+version = "0.15.0+5e5bebbc8d8f"
 source = "sparse+http://127.0.0.1:7787/crates/index/"
-checksum = "e6027d6e387c0c50542dd8327c5b5dac6306ef639178e1502be0315f424eb611"
+checksum = "5885c524843c36fe8eedbb718f5ea43ce13091dcaf0caa683eea7b698bc9d2d3"
 
 [[package]]
 name = "base16ct"
